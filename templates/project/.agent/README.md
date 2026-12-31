@@ -27,7 +27,7 @@
 | `shell` | 宿主 `source .agent/shell` 得到 `zsh` / `pi` / `herdr` 命令 |
 | `docker/Dockerfile` | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链） |
 | `docker/compose.yaml` | 项目容器定义（卷按项目隔离：`${PROJECT}-user-data`） |
-| `docker/project.env` | `PROJECT` / `AGENT_BASE_URL` / `EXTRA_VOLUMES` 等项目参数 |
+| `docker/project.env` | `PROJECT` / `AGENT_BASE_URL` 等项目参数 |
 | `docker/post-create.sh` | 容器初始化钩子（装依赖；失败不写完成标记） |
 | `docker/ready.sh` | 就绪判据（`agent up` 用它判断是否要重跑初始化） |
 
