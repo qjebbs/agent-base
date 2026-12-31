@@ -31,7 +31,8 @@
 | `docker/post-create.sh` | 容器初始化钩子（装依赖；失败不写完成标记） |
 | `docker/ready.sh` | 就绪判据（`agent up` 用它判断是否要重跑初始化） |
 
-`.vscode/shell/` 是终端配置：`.zshrc` 只负责 source `.agent-base.zshrc`（接回全局配置 + 挂 `.agent/shell`），
+`.vscode/settings.json` 把 VS Code 集成终端的 `ZDOTDIR` 指到本项目 `.vscode/shell`（不设它终端只读 `~/.zshrc`，不会加载本项目的 shell 配置）；
+`.vscode/shell/` 里 `.zshrc` 只负责 source `.agent-base.zshrc`（接回全局配置 + 挂 `.agent/shell`），
 项目自有的 zsh 配置可以继续写在 `.vscode/shell/.zshrc` 里。
 
 ## 常见问题

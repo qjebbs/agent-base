@@ -10,12 +10,12 @@
 - 宿主存在 `~/.gitconfig`（只读挂入容器，沿用提交者身份）。
 
 **新项目接入**
-- 在项目根跑 `agent init` → 生成 `.agent/` 与 `.vscode/shell/` 脚手架（已有文件跳过；`.vscode/shell/.zshrc` 不覆盖，只幂等追加一行 source）。
+- 在项目根跑 `agent init` → 生成 `.agent/` 与 `.vscode/`（shell + settings.json）脚手架（已有文件跳过；`.vscode/shell/.zshrc` 不覆盖，只幂等追加一行 source）。
 - 改 `.agent/docker/project.env` → 填 `PROJECT`（决定容器名 `<PROJECT>-pi`、卷名、容器内路径 `/workspaces/<PROJECT>`）与 `AGENT_BASE_URL`（默认已是 `https://github.com/qjebbs/agent-base.git`）；语言卷在 `.agent/docker/compose.yaml` 里声明，由 compose 按项目隔离创建。
 - 改 `.agent/docker/Dockerfile` → 在 `FROM agent-base` 之上装本项目语言工具链；装系统包时切 `USER root`，装完切回 `USER pi`。
 - 改 `.agent/docker/post-create.sh` → 同步语言依赖（失败不写完成标记）；改 `.agent/docker/ready.sh` → 写就绪判据。
 - 跑 `.agent/up --build` → 构建 base（缺失/变更时）与项目镜像并启动容器。
-- `.agent/` 与 `.vscode/shell/` 是项目自有配置，**应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。
+- `.agent/` 与 `.vscode/`（含 `.vscode/shell/` 与 `.vscode/settings.json`）是项目自有配置，**应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。`.vscode/settings.json` 里的 `terminal.integrated.env.*` 把 `ZDOTDIR` 指到 `${workspaceFolder}/.vscode/shell`，VS Code 集成终端才会读项目自己的 `.zshrc`。
   （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/`、`.vscode/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
 
 **新同事上手（零前置）**

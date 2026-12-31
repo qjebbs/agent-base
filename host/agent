@@ -72,6 +72,16 @@ EOF
       printf '%s\n' "$hook_line"
     } >> "$zshrc"
   fi
+
+  # .vscode/settings.json：让 VS Code 集成终端把 ZDOTDIR 指到本项目 .vscode/shell，才能读到 .zshrc/.zprofile。
+  # 不存在则生成；已存在但不含 ZDOTDIR 时不动它，只提示手动合并。
+  settings="$target/.vscode/settings.json"
+  if [ ! -e "$settings" ]; then
+    cp "$tpl/.vscode/settings.json" "$settings"
+  elif ! grep -q 'ZDOTDIR' "$settings"; then
+    echo "WARNING: $settings 已存在但未设置 ZDOTDIR，VS Code 终端不会加载项目 .vscode/shell/.zshrc；请手动加入：" >&2
+    sed 's/^/  /' "$tpl/.vscode/settings.json" >&2
+  fi
   exit 0
 fi
 
