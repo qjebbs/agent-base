@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# 项目就绪判据（容器内执行）：依赖齐全返回 0，否则非 0（up 会自动重跑 post-create）。
+set -euo pipefail
+cd "${AGENT_REPO:?AGENT_REPO 未设置}"
+# 示例（按语言替换）：
+# [ -x .venv/bin/python ] && .venv/bin/python -c ''
+exit 0

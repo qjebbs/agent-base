@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# 本项目开发容器入口（委托 agent-base 宿主 CLI）。
+# 首次运行若没找到 agent-base，会按 .agent/docker/project.env 里的 AGENT_BASE_URL 自动克隆。
+# 用法：.agent/up [--build] [--init] [命令...]
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+project="$(cd "$here/.." && pwd)"
+. "$here/bootstrap.sh"
+agent_base_resolve "$project" --clone
+exec env AGENT_PROJECT_DIR="$project" AGENT_BASE_HOME="$AGENT_BASE_HOME" bash "$AGENT_BASE_HOME/host/agent" up "$@"

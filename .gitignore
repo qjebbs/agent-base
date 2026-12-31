@@ -1,0 +1,6 @@
+.DS_Store
+*.log
+
+# agent init 生成的项目脚手架（本仓库自身的开发容器配置，不入库；模板在 templates/project/）
+/.agent/
+/.vscode/

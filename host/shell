@@ -1,0 +1,48 @@
+# 宿主 shell 函数（zsh / bash）：agent / zsh / pi / herdr。
+# 在宿主 ~/.zshrc 里 source 一次即可；函数按当前目录向上找含 .agent/up 的项目根，
+# 多项目同时开互不覆盖。项目 .agent/shell 也转发到这里。
+
+if [ -n "${ZSH_VERSION:-}" ]; then
+  _agent_host_dir="$(cd "$(dirname "${(%):-%x}")" && pwd)"
+elif [ -n "${BASH_SOURCE[0]:-}" ]; then
+  _agent_host_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+_agent_cli="$_agent_host_dir/agent"
+
+_agent_find_project() {
+  local d="$PWD"
+  while [ -n "$d" ] && [ "$d" != "/" ]; do
+    if [ -f "$d/.agent/up" ]; then
+      printf '%s\n' "$d"
+      return 0
+    fi
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+
+_agent_run() {
+  local root
+  root="$(_agent_find_project)" || {
+    echo "agent: 当前目录不在任何含 .agent/up 的项目内" >&2
+    return 1
+  }
+  AGENT_PROJECT_DIR="$root" bash "$_agent_cli" "$@"
+}
+
+agent() {
+  local root
+  if [ "${1:-}" = "init" ]; then
+    AGENT_PROJECT_DIR="$PWD" bash "$_agent_cli" "$@"
+  else
+    root="$(_agent_find_project)" || {
+      echo "agent: 当前目录不在任何含 .agent/up 的项目内" >&2
+      return 1
+    }
+    AGENT_PROJECT_DIR="$root" bash "$_agent_cli" "$@"
+  fi
+}
+
+zsh() { _agent_run up; }
+pi() { _agent_run up pi "$@"; }
+herdr() { _agent_run up 'bash /opt/agent-base/scripts/ensure-pi.sh && exec herdr'; }

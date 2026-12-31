@@ -1,0 +1,13 @@
+# source 本文件得到 zsh / pi / herdr（按当前目录向上找项目，多项目通用）；容器内自动跳过。
+# 宿主 zsh 里加载：只解析 agent-base 位置，不 clone（不在这里做网络操作）。
+if [[ -f /.dockerenv ]]; then
+  return 0 2>/dev/null || true
+fi
+_agent_self_dir="${${(%):-%x}:A:h}"
+. "$_agent_self_dir/bootstrap.sh"
+if ! agent_base_resolve "$_agent_self_dir/.."; then
+  unset _agent_self_dir
+  return 1 2>/dev/null || exit 1
+fi
+. "$AGENT_BASE_HOME/host/shell"
+unset _agent_self_dir

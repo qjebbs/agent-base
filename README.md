@@ -1,0 +1,56 @@
+# agent-base
+
+**开发容器基底：Node 基础镜像 + 常用 CLI 的共享基座，项目在它之上 `FROM` 叠加并复用同一套宿主入口与容器运行时。**
+
+## 用法
+
+**宿主一次性准备**
+- 把本仓库放在 `~/.agent-base`（或设 `AGENT_BASE_HOME` 指向仓库路径）。
+- 在宿主 `~/.zshrc` 加一行 `source ~/.agent-base/host/shell` → 得到 `agent` / `zsh` / `pi` / `herdr`（按当前目录向上找项目，多项目通用）。
+- 宿主存在 `~/.gitconfig`（只读挂入容器，沿用提交者身份）。
+
+**新项目接入**
+- 在项目根跑 `agent init` → 生成 `.agent/` 与 `.vscode/shell/` 脚手架（已有文件跳过；`.vscode/shell/.zshrc` 不覆盖，只幂等追加一行 source）。
+- 改 `.agent/docker/project.env` → 填 `PROJECT`（决定容器名 `<PROJECT>-pi`、卷名、容器内路径 `/workspaces/<PROJECT>`）与 `AGENT_BASE_URL`（默认已是 `https://github.com/qjebbs/agent-base.git`）；语言卷在 `.agent/docker/compose.yaml` 里声明，由 compose 按项目隔离创建。
+- 改 `.agent/docker/Dockerfile` → 在 `FROM agent-base` 之上装本项目语言工具链；装系统包时切 `USER root`，装完切回 `USER pi`。
+- 改 `.agent/docker/post-create.sh` → 同步语言依赖（失败不写完成标记）；改 `.agent/docker/ready.sh` → 写就绪判据。
+- 跑 `.agent/up --build` → 构建 base（缺失/变更时）与项目镜像并启动容器。
+- `.agent/` 与 `.vscode/shell/` 是项目自有配置，**应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。
+  （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/`、`.vscode/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
+
+**新同事上手（零前置）**
+- clone 项目仓库 → 直接跑 `.agent/up`。本机没有 agent-base 时，`.agent/up` 按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`（可用 `AGENT_BASE_HOME` 改位置）再继续；之后照常进容器。
+- `source .agent/shell`（宿主 zsh）只解析位置不克隆（不在 shell 启动时联网）；找不到时会提示先跑 `.agent/up`。
+
+**项目内入口**
+- `.agent/up` → 进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
+- `.agent/up <命令>` → 在容器里执行一条命令后退出（如 `make check`）。
+- `.agent/up --build` → 重建 base（已变更时）与项目镜像、重建容器。
+- `.agent/up --init` → 强制重跑初始化（`post-create.sh`）。
+- `.agent/down` → 停止并删除容器（命名卷保留）。
+- `source .agent/shell` → 宿主得到 `zsh` / `pi` / `herdr`。
+
+**工具升级（不重建镜像）**
+- 改 `versions.env` 的 `PI_VERSION` / `HERDR_VERSION` → 任一项目跑一次 `.agent/up`（自动把新版装进共享工具卷），或在项目里跑 `agent update-tools`。
+- 已经运行的 pi 进程退出重进即换新版；新起的进程立即用新版。
+
+**共享模型配置**
+- 宿主 `~/.agent-shared/` 挂进每个容器 → `auth.json`、`models.json`、`models-store.json`、`vision.json` 在容器内软链到共享目录，所有项目共用一份（`pi auth login` 改一次全项目生效）。
+- 默认模型等共享偏好放 `~/.agent-shared/settings.shared.json`（模型键合并进各项目 `settings.json`）。
+- 每项目独立的会话、插件、trust、history、ssh 在项目卷 `<PROJECT>-user-data` 与 `.agent-data`；pi/herdr 二进制在共享卷 `agent-tools`（容器内 `/home/pi/.local`）。
+
+## 目录内容
+
+- `image/Dockerfile` → base 镜像（Node + 系统 CLI + 用户 `pi` + zsh），只在基础系统变更时重建。
+- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/agent-base/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`。
+- `host/agent` → 宿主 CLI：base 镜像构建链、容器生命周期、体积/工具升级、`init` 脚手架。
+- `host/shell` → 宿主 shell 函数（`agent` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
+- `templates/project/` → `agent init` 复制的项目脚手架。
+- `versions.env` → 共享工具卷里 pi / herdr 的目标版本。
+
+## 注意事项
+
+- 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr + pi。
+- 升级 pi/herdr 后，正在运行的 pi 进程需要退出重进；herdr server 由容器入口看护，退出后 1s 自动重启。
+- 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
+- 宿主没有 `~/.gitconfig` 时删掉 compose.yaml 里对应的那行只读挂载。
