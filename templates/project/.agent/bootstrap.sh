@@ -1,13 +1,12 @@
-# agent-base 位置解析与自举（被 .agent/up（bash）与 .agent/shell（zsh）source）。
+# agent-base 位置解析与自举（供 .agent/up 自举入口 source）。
 # 程序文件（agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
-# 兼容 bash 与 zsh：被 .agent/up（bash）与 .agent/shell（zsh）source。
+# 兼容 bash 与 zsh（被 bash/zsh source）。
 #
 # 解析顺序（第一个存在 host/agent 的胜出）：
-#   1) $AGENT_BASE_HOME 环境变量
-#   2) 项目 .agent/docker/project.env 里的 AGENT_BASE_HOME
-#   3) $HOME/.agent-base
-#   4) allow_clone 时：按 AGENT_BASE_URL（环境变量或 project.env）git clone 到 clone 目标
-# clone 目标：$AGENT_BASE_HOME → project.env 的 AGENT_BASE_HOME → $HOME/.agent-base
+#   1) 项目 .agent/docker/project.env 里的 AGENT_BASE_HOME（项目特例）
+#   2) $HOME/.agent-base
+#   3) allow_clone 时：按 AGENT_BASE_URL（环境变量或 project.env）git clone 到 clone 目标
+# clone 目标：project.env 的 AGENT_BASE_HOME → $HOME/.agent-base
 
 agent_base_ok() { [ -f "$1/host/agent" ]; }
 
@@ -26,14 +25,13 @@ agent_base_url() {
 }
 
 # 用法：agent_base_resolve <项目根> [--clone]
-# 成功后导出 AGENT_BASE_HOME；失败返回 1 并在 stderr 说明怎么办。
+# 用法：agent_base_resolve <项目根> [--clone]｜成功后导出 AGENT_BASE_HOME，失败返回 1 并在 stderr 说明怎么办。
 agent_base_resolve() {
   local root="${1:?agent_base_resolve: 缺少项目根}" allow_clone=0
   [ "${2:-}" = "--clone" ] && allow_clone=1
 
   local candidate
   for candidate in \
-    "${AGENT_BASE_HOME:-}" \
     "$(agent_base_env_val "$root" AGENT_BASE_HOME)" \
     "$HOME/.agent-base"; do
     [ -n "$candidate" ] || continue
@@ -44,7 +42,7 @@ agent_base_resolve() {
   done
 
   local dest url
-  dest="${AGENT_BASE_HOME:-$(agent_base_env_val "$root" AGENT_BASE_HOME)}"
+  dest="$(agent_base_env_val "$root" AGENT_BASE_HOME)"
   dest="${dest:-$HOME/.agent-base}"
   url="$(agent_base_url "$root")"
 
@@ -68,7 +66,7 @@ agent_base_resolve() {
     echo "错误：找不到 agent-base（$dest）。跑 .agent/up 会自动克隆 $url。" >&2
   else
     echo "错误：找不到 agent-base。请在 .agent/docker/project.env 里写 AGENT_BASE_URL（跑 .agent/up 会自动克隆），" >&2
-    echo "      或手动 clone 一份并设置 AGENT_BASE_HOME。" >&2
+  echo "      或在 .agent/docker/project.env 里写 AGENT_BASE_HOME 指向已有仓库。" >&2
   fi
   return 1
 }

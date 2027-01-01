@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 项目 .agent/bootstrap.sh：agent-base 位置解析（AGENT_BASE_HOME / project.env / ~/.agent-base / clone）
+# 项目 .agent/bootstrap.sh：agent-base 位置解析（project.env 的 AGENT_BASE_HOME / ~/.agent-base / clone）
 # 与 .agent/up 的转交行为。
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
@@ -38,12 +38,13 @@ printf 'PROJECT=proj\nAGENT_BASE_HOME=%s\n' "$alt" > "$proj/.agent/docker/projec
 out="$(RESOLVE_CLONE="" resolve_bash)"
 assert_eq "0|$alt" "$out" "project.env 的 AGENT_BASE_HOME 生效"
 
-# ---- 4) 环境变量 AGENT_BASE_HOME 优先级最高 ----
+# ---- 4) 环境变量 AGENT_BASE_HOME 不再参与解析（只认项目特例与默认路径）----
 env_home="$tests_tmp/env-base"
 make_fake_base "$env_home"
+printf 'PROJECT=proj\n' > "$proj/.agent/docker/project.env"
 out="$(env -u AGENT_BASE_URL HOME="$home" AGENT_BASE_HOME="$env_home" \
   bash -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' >/dev/null 2>&1; printf '%s|%s' \"\$?\" \"\${AGENT_BASE_HOME:-}\"")"
-assert_eq "0|$env_home" "$out" "环境变量 AGENT_BASE_HOME 优先"
+assert_eq "0|$home/.agent-base" "$out" "环境变量 AGENT_BASE_HOME 被忽略，回退 ~/.agent-base"
 
 # ---- 5) 自举 clone（--clone + AGENT_BASE_URL 指向本地 git 仓库）----
 home2="$tests_tmp/home2"
@@ -107,8 +108,9 @@ cat > "$fakebase/host/agent" <<'SH'
 printf 'cli-args:%s|project:%s|base:%s\n' "$*" "${AGENT_PROJECT_DIR:-}" "${AGENT_BASE_HOME:-}"
 SH
 chmod +x "$fakebase/host/agent"
-out="$(env -u AGENT_BASE_HOME AGENT_BASE_HOME="$fakebase" HOME="$home" \
-  bash "$proj2/.agent/up" --build "echo hi" 2>/dev/null)"
+out="$(env -u AGENT_BASE_HOME HOME="$home" \
+  bash -c "printf 'PROJECT=proj\\nAGENT_BASE_HOME=%s\\n' '$fakebase' >> '$proj2/.agent/docker/project.env'" && \
+  env -u AGENT_BASE_HOME HOME="$home" bash "$proj2/.agent/up" --build "echo hi" 2>/dev/null)"
 case "$out" in
   *"cli-args:up --build echo hi"*) pass ".agent/up 把参数转交给 agent up" ;;
   *) fail ".agent/up 把参数转交给 agent up" "$out" ;;

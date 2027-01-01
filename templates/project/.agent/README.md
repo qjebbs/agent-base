@@ -40,10 +40,10 @@ agent update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 打印后续提示后退出（**不启动容器**，容器操作一律用 `agent` 命令）。
 
 首次运行若本机没有 agent-base，`.agent/up` 会按 `project.env` 里的 `AGENT_BASE_URL` 自动克隆到
-`~/.agent-base`（可用 `AGENT_BASE_HOME` 改位置）。新同事 clone 完仓库先跑 `.agent/up` 自举，再按提示
+`~/.agent-base`。新同事 clone 完仓库先跑 `.agent/up` 自举，再按提示
 `source` 一次 host/shell，之后 `agent up`。
 
-> 克隆源默认 `https://github.com/qjebbs/agent-base.git`（见 `project.env` 的 `AGENT_BASE_URL`）；留空则不自举，需手动 clone 并设置 `AGENT_BASE_HOME`。
+> 克隆源默认 `https://github.com/qjebbs/agent-base.git`（见 `project.env` 的 `AGENT_BASE_URL`）；留空则不自举，需手动 clone 到 `~/.agent-base`（或在 `project.env` 用 `AGENT_BASE_HOME` 指定位置）。
 
 ## 目录内容
 
@@ -64,7 +64,7 @@ agent update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 
 ## 常见问题
 
-- **找不到 agent-base** → 检查 `.agent/docker/project.env` 的 `AGENT_BASE_URL`，或设 `AGENT_BASE_HOME` 指向已有仓库。
+- **找不到 agent-base** → 检查 `.agent/docker/project.env` 的 `AGENT_BASE_URL`，或在其中用 `AGENT_BASE_HOME` 指向已有仓库。
 - **docker 守护进程未运行** → 启动 Docker Desktop 后重跑 `agent up`。
 - **更新 agent-base 后行为没变** → agent-base 是 git 仓库，`git -C ~/.agent-base pull` 即可；项目侧无需改动。
 - **容器里 pi 一直不启动** → pi 是懒启动：宿主 `pi` 命令直接开、`herdr` attach 前会自动准备；也可以手动 `agent up pi`。

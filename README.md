@@ -5,7 +5,7 @@
 ## 用法
 
 **宿主一次性准备**
-- 把本仓库放在 `~/.agent-base`（或设 `AGENT_BASE_HOME` 指向仓库路径）。
+- 把本仓库 clone 到 `~/.agent-base`（默认位置；放别处时在项目 `.agent/docker/project.env` 里用 `AGENT_BASE_HOME` 覆盖）。
 - 在宿主 `~/.zshrc` 加一行 `source ~/.agent-base/host/shell` → 得到 `agent` / `zsh` / `pi` / `herdr`（按当前目录向上找项目，多项目通用）。
 - 宿主存在 `~/.gitconfig`（只读挂入容器，沿用提交者身份）。
 
@@ -24,7 +24,7 @@
 - **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`。已存在就保留，仅缺失时生成模板。
 
 **新同事上手**
-- clone 项目仓库 → 跑 `.agent/up` 自举 agent-base（缺失时按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`，可用 `AGENT_BASE_HOME` 改位置）；按它的提示在 `~/.zshrc` 里 `source ~/.agent-base/host/shell`（一次性），之后在项目里 `agent up` 进容器。
+- clone 项目仓库 → 跑 `.agent/up` 自举 agent-base（缺失时按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`）；按它的提示在 `~/.zshrc` 里 `source ~/.agent-base/host/shell`（一次性），之后在项目里 `agent up` 进容器。
 
 **项目内入口**
 - `agent up` → 进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
