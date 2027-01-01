@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 项目自有配置（agent init 不覆盖，可自由修改）。
 # 项目就绪判据（容器内执行）：依赖齐全返回 0，否则非 0（up 会自动重跑 post-create）。
 set -euo pipefail
 cd "${AGENT_REPO:?AGENT_REPO 未设置}"

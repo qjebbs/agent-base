@@ -10,13 +10,18 @@
 - 宿主存在 `~/.gitconfig`（只读挂入容器，沿用提交者身份）。
 
 **新项目接入**
-- 在项目根跑 `agent init` → 生成 `.agent/` 与 `.vscode/`（shell + settings.json）脚手架：agent-base 维护的通用文件（README/bootstrap.sh/up/down/shell/.zprofile）每次刷新；项目自有文件（Dockerfile/compose.yaml/project.env/pi-plugins.conf/post-create.sh/ready.sh）已存在则跳过，`.vscode/shell/.zshrc` 不覆盖只幂等追加一行 source。
+- 在项目根跑 `agent init` → 生成 `.agent/` 与 `.vscode/` 脚手架，分两类：**程序部分**（agent-base 维护，强制升级）、**用户配置**（项目自有，不覆盖）。详见 `.agent/README.md`。
 - 改 `.agent/docker/project.env` → 填 `PROJECT`（决定容器名 `<PROJECT>-pi`、卷名、容器内路径 `/workspaces/<PROJECT>`）与 `AGENT_BASE_URL`（默认已是 `https://github.com/qjebbs/agent-base.git`）；语言卷在 `.agent/docker/compose.yaml` 里声明，由 compose 按项目隔离创建。
 - 改 `.agent/docker/Dockerfile` → 在 `FROM agent-base` 之上装本项目语言工具链；装系统包时切 `USER root`，装完切回 `USER pi`。
 - 改 `.agent/docker/post-create.sh` → 同步语言依赖（失败不写完成标记）；改 `.agent/docker/ready.sh` → 写就绪判据。
 - 跑 `.agent/up --build` → 构建 base（缺失/变更时）与项目镜像并启动容器。
-- `.agent/` 与 `.vscode/`（含 `.vscode/shell/` 与 `.vscode/settings.json`）是项目自有配置，**应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。`.vscode/settings.json` 里的 `terminal.integrated.env.*` 把 `ZDOTDIR` 指到 `${workspaceFolder}/.vscode/shell`，VS Code 集成终端才会读项目自己的 `.zshrc`。
+- `.agent/` 与 `.vscode/`（含 `.vscode/shell/` 与 `.vscode/settings.json`）**应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。`.vscode/settings.json` 里的 `terminal.integrated.env.*` 把 `ZDOTDIR` 指到 `${workspaceFolder}/.vscode/shell`，VS Code 集成终端才会读项目自己的 `.zshrc`。
   （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/`、`.vscode/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
+
+**脚手架两类文件（升级策略）**
+- **程序部分**（agent-base 维护，勿改）：`.agent/up`、`.agent/down`、`.agent/shell`、`.agent/bootstrap.sh`、`.agent/README.md`、`.vscode/shell/.agent-base.zshrc`、`.vscode/shell/.zprofile`。
+  `agent init` **和** `agent up` 都会将其强制覆盖为当前 agent-base 的最新版——所以升级 agent-base（`git -C ~/.agent-base pull`）后再跑一次 `.agent/up`，程序部分自动换代。
+- **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.vscode/shell/.zshrc`、`.vscode/settings.json`。已存在就保留，仅缺失时生成模板；`.vscode/shell/.zshrc` 若不接 hook 只会幂等追加一行 source。
 
 **新同事上手（零前置）**
 - clone 项目仓库 → 直接跑 `.agent/up`。本机没有 agent-base 时，`.agent/up` 按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`（可用 `AGENT_BASE_HOME` 改位置）再继续；之后照常进容器。

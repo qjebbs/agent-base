@@ -1,6 +1,15 @@
 # .agent/ —— 本项目的开发容器配置
 
-由 agent-base 提供宿主 CLI 与镜像基底，本目录是**项目自有**的接入文件，需随仓库提交。
+由 agent-base 提供宿主 CLI 与镜像基底，本目录需要随项目仓库提交。
+
+## 两类文件
+
+| 类别 | 文件 | 升级策略 |
+|---|---|---|
+| **程序部分**（agent-base 维护，勿改） | `.agent/up` `down` `shell` `bootstrap.sh` `README.md`、`.vscode/shell/.agent-base.zshrc` `.zprofile` | **强制升级**：`agent init` 与 `agent up` 每次都会覆盖为 agent-base 当前版本 |
+| **用户配置**（项目自有，随便改） | `.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.vscode/shell/.zshrc`、`.vscode/settings.json` | **不覆盖**：已存在就保留；仅缺失时生成模板 |
+
+所以升级 agent-base（`git -C ~/.agent-base pull`）后，跑一次 `.agent/up` 就把程序部分换成最新版，用户配置不受影响。
 
 ## 支持范围
 
@@ -26,17 +35,17 @@
 
 ## 目录内容
 
-| 文件 | 作用 |
-|---|---|
-| `up` / `down` | 容器入口（转发到 agent-base 宿主 CLI；`up` 负责自举） |
-| `bootstrap.sh` | 解析 agent-base 位置；缺失时按 `AGENT_BASE_URL` clone |
-| `shell` | 宿主 `source .agent/shell` 得到 `zsh` / `pi` / `herdr` 命令 |
-| `docker/Dockerfile` | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链） |
-| `docker/compose.yaml` | 项目容器定义（卷按项目隔离：`${PROJECT}-user-data`） |
-| `docker/project.env` | `PROJECT` / `AGENT_BASE_URL` 等项目参数 |
-| `docker/pi-plugins.conf` | 本项目选择的 Pi 插件（与 agent-base 基础清单取并集） |
-| `docker/post-create.sh` | 容器初始化钩子（装依赖；失败不写完成标记） |
-| `docker/ready.sh` | 就绪判据（`agent up` 用它判断是否要重跑初始化） |
+| 文件 | 类别 | 作用 |
+|---|---|---|
+| `up` / `down` | 程序 | 容器入口（转发到 agent-base 宿主 CLI；`up` 负责自举） |
+| `bootstrap.sh` | 程序 | 解析 agent-base 位置；缺失时按 `AGENT_BASE_URL` clone |
+| `shell` | 程序 | 宿主 `source .agent/shell` 得到 `zsh` / `pi` / `herdr` 命令 |
+| `docker/Dockerfile` | 配置 | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链） |
+| `docker/compose.yaml` | 配置 | 项目容器定义（卷按项目隔离：`${PROJECT}-user-data`） |
+| `docker/project.env` | 配置 | `PROJECT` / `AGENT_BASE_URL` 等项目参数 |
+| `docker/pi-plugins.conf` | 配置 | 本项目选择的 Pi 插件（与 agent-base 基础清单取并集） |
+| `docker/post-create.sh` | 配置 | 容器初始化钩子（装依赖；失败不写完成标记） |
+| `docker/ready.sh` | 配置 | 就绪判据（`agent up` 用它判断是否要重跑初始化） |
 
 `.vscode/settings.json` 把 VS Code 集成终端的 `ZDOTDIR` 指到本项目 `.vscode/shell`（不设它终端只读 `~/.zshrc`，不会加载本项目的 shell 配置）；
 `.vscode/shell/` 里 `.zshrc` 只负责 source `.agent-base.zshrc`（接回全局配置 + 挂 `.agent/shell`），

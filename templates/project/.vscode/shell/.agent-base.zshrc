@@ -1,4 +1,4 @@
-# agent-base 项目关联 zsh 配置（由 agent init 生成并维护，勿手改）。
+# agent-base 项目关联 zsh 配置（程序文件，由 agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
 # 由同目录 .zshrc source；项目自有 zsh 配置请写在 .zshrc，本文件只放 agent-base 关联逻辑。
 #
 # 背景：zsh 在 $ZDOTDIR（本项目 .vscode/shell）里找 .zshrc / .zprofile，

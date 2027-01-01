@@ -1,4 +1,5 @@
 # source 本文件得到 zsh / pi / herdr（按当前目录向上找项目，多项目通用）；容器内自动跳过。
+# 程序文件（agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
 # 前提：宿主 zsh（Linux / macOS）。不支持 bash——bash 终端请直接跑 ./.agent/up。
 if [[ -f /.dockerenv ]]; then
   return 0 2>/dev/null || true

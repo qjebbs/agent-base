@@ -23,20 +23,21 @@ usage() {
 USAGE
 }
 
-cmd="${1:-}"
-if [ "$#" -gt 0 ]; then shift; fi
+# ---- 脚手架分两类：程序部分（agent-base 维护，强制升级） vs 用户配置（项目自有，不覆盖）----
+# 程序部分：由 agent-base 维护，agent init 与 agent up 都直接覆盖为最新版（项目不要改）。
+PROGRAM_FILES="
+.agent/README.md
+.agent/bootstrap.sh
+.agent/up
+.agent/down
+.agent/shell
+.vscode/shell/.agent-base.zshrc
+.vscode/shell/.zprofile
+"
 
-# ---- init：复制项目脚手架（不依赖 docker）----
-if [ "$cmd" = "init" ]; then
-  target="${1:-$PWD}"
-  mkdir -p "$target"
-  target="$(cd "$target" && pwd)"
-  project="$(basename "$target")"
-  tpl="$base_dir/templates/project"
-  # agent-base 维护的通用文件：每次 init 都刷新（项目不应改这些，新版 agent-base 直接覆盖过去）。
-  for rel in \
-    .agent/README.md .agent/bootstrap.sh .agent/up .agent/down .agent/shell \
-    .vscode/shell/.zprofile; do
+scaffold_program() {
+  local target="$1" tpl="$base_dir/templates/project" rel src dst
+  for rel in $PROGRAM_FILES; do
     src="$tpl/$rel"
     dst="$target/$rel"
     mkdir -p "$(dirname "$dst")"
@@ -45,8 +46,12 @@ if [ "$cmd" = "init" ]; then
       .agent/up|.agent/down) chmod +x "$dst" ;;
     esac
   done
+}
 
-  # 项目自有文件：已存在则跳过（保留项目自己的改动）。
+# 用户配置：项目自有，已存在就跳过（保留项目改动）；只在缺失时生成。
+scaffold_config() {
+  local target="$1" tpl="$base_dir/templates/project" project rel src dst
+  project="$(basename "$target")"
   for rel in \
     .agent/docker/Dockerfile .agent/docker/compose.yaml \
     .agent/docker/post-create.sh .agent/docker/ready.sh \
@@ -64,7 +69,7 @@ if [ "$cmd" = "init" ]; then
     esac
   done
 
-  # project.env：不存在才生成（含 PROJECT 替换）；已存在则保留项目参数。
+  # project.env：不存在才生成（含 PROJECT 替换）；已存在保留项目参数。
   dst="$target/.agent/docker/project.env"
   if [ -e "$dst" ]; then
     echo "WARNING: $dst 已存在，跳过。" >&2
@@ -73,13 +78,11 @@ if [ "$cmd" = "init" ]; then
     sed "s/__PROJECT__/$project/g" "$tpl/.agent/docker/project.env" > "$dst"
   fi
 
-  # .vscode/shell：项目关联片段由 agent-base 维护（每次刷新）；.zshrc 只接一行调用，不覆盖项目自有配置。
-  shell_dir="$target/.vscode/shell"
-  mkdir -p "$shell_dir"
-  cp "$tpl/.vscode/shell/.agent-base.zshrc" "$shell_dir/.agent-base.zshrc"
-  zshrc="$shell_dir/.zshrc"
+  # .vscode/shell/.zshrc：项目自有配置；不存在则建模板，存在但没接 hook 时幂等追加。
+  zshrc="$target/.vscode/shell/.zshrc"
   hook_line='[[ -f "${${(%):-%x}:A:h}/.agent-base.zshrc" ]] && source "${${(%):-%x}:A:h}/.agent-base.zshrc"'
   if [ ! -e "$zshrc" ]; then
+    mkdir -p "$(dirname "$zshrc")"
     cat > "$zshrc" <<EOF
 # 项目自有 zsh 配置写在这里；下面一行接入 agent-base 项目关联配置（勿删）。
 $hook_line
@@ -91,8 +94,7 @@ EOF
     } >> "$zshrc"
   fi
 
-  # .vscode/settings.json：让 VS Code 集成终端把 ZDOTDIR 指到本项目 .vscode/shell，才能读到 .zshrc/.zprofile。
-  # 不存在则生成；已存在但不含 ZDOTDIR 时不动它，只提示手动合并。
+  # .vscode/settings.json：项目自有；不存在则生成，已存在但缺 ZDOTDIR 时只提示手动合并。
   settings="$target/.vscode/settings.json"
   if [ ! -e "$settings" ]; then
     cp "$tpl/.vscode/settings.json" "$settings"
@@ -100,6 +102,18 @@ EOF
     echo "WARNING: $settings 已存在但未设置 ZDOTDIR，VS Code 终端不会加载项目 .vscode/shell/.zshrc；请手动加入：" >&2
     sed 's/^/  /' "$tpl/.vscode/settings.json" >&2
   fi
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then shift; fi
+
+# ---- init：程序部分强制覆盖 + 用户配置缺失则生成（不依赖 docker）----
+if [ "$cmd" = "init" ]; then
+  target="${1:-$PWD}"
+  mkdir -p "$target"
+  target="$(cd "$target" && pwd)"
+  scaffold_program "$target"
+  scaffold_config "$target"
   exit 0
 fi
 
@@ -112,6 +126,11 @@ esac
 # ---- 项目配置 ----
 project_dir="${AGENT_PROJECT_DIR:-$PWD}"
 project_dir="$(cd "$project_dir" && pwd)"
+# 程序部分（.agent/up|down|shell|bootstrap.sh|README.md、.vscode/shell/.agent-base.zshrc|.zprofile）强制升级：
+# 每次 up 都覆盖为当前 agent-base 的最新版；用户配置（.agent/docker/*、.zshrc、settings.json）不动。
+if [ "$cmd" != "down" ]; then
+  scaffold_program "$project_dir"
+fi
 project_env="$project_dir/.agent/docker/project.env"
 if [ -f "$project_env" ]; then
   . "$project_env"
