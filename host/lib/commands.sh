@@ -53,7 +53,7 @@ parse_stack_flags() {
 # 确保整套就绪：程序脚手架刷新 → base 镜像 → 项目镜像/容器 → 共享工具 → 初始化 → herdr。
 # 输入：FORCE_BUILD / FORCE_INIT（由 parse_stack_flags 设置）
 ensure_stack() {
-  local need_build=0
+  local need_build=0 container_recreate=0
 
   load_project_config
   # 程序部分（.pi-box/setup、README.md）每次 up/zsh 都强制覆盖为当前 pi-box 的最新版；
@@ -64,10 +64,14 @@ ensure_stack() {
   init_docker_exec
 
   ensure_base_image
+  # compose 定义变化（内置 compose 升级 / compose.extra.yml / 项目 Dockerfile）：compose up -d 重建容器
+  compose_files_changed && container_recreate=1
   if [ "$FORCE_BUILD" -eq 1 ] || [ "$BASE_CHANGED" -eq 1 ]; then need_build=1; fi
   if ! project_image_exists; then need_build=1; fi
 
-  if [ "$FORCE_BUILD" -eq 0 ] && [ "$BASE_CHANGED" -eq 0 ] && container_running; then
+  # 注：compose_files_changed 在容器不存在时返回 0，所以重建容器 = container_recreate 或 容器没在跑 或 镜像要重建
+  if [ "$FORCE_BUILD" -eq 0 ] && [ "$BASE_CHANGED" -eq 0 ] && [ "$need_build" -eq 0 ] \
+     && [ "$container_recreate" -eq 0 ] && container_running; then
     :
   else
     ensure_shared_config

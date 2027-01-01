@@ -139,7 +139,11 @@ case "$1" in
   build)
     exit 0 ;;
   inspect)
-    printf '%s\n' "${FAKE_RUNNING:-false}"
+    if [ "$2" = "-f" ] && [ "${3:-}" = "{{index .Config.Labels \"pi-box.compose-rev\"}}" ]; then
+      printf "%s\n" "${FAKE_COMPOSE_REV_LABEL:-}"
+      exit 0
+    fi
+    printf "%s\n" "${FAKE_RUNNING:-false}"
     exit 0 ;;
   exec)
     case "$*" in

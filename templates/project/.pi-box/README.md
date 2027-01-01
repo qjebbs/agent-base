@@ -8,7 +8,7 @@
 | 类别 | 文件 | 升级策略 |
 |---|---|---|
 | **程序部分**（pi-box 维护，勿改） | `.pi-box/setup` `README.md` | **强制升级**：`pibox init` / `pibox up` / `pibox zsh` 每次覆盖为 pi-box 当前版本 |
-| **用户配置**（项目自有，随便改） | `.pi-box/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}` | **不覆盖**：已存在保留，仅缺失时生成模板 |
+| **用户配置**（项目自有，随便改） | `.pi-box/docker/{Dockerfile,compose.extra.yml,project.env,pi-plugins.conf,post-create.sh,ready.sh}` | **不覆盖**：已存在保留，仅缺失时生成模板 |
 
 所以升级 pi-box（`git -C ~/.pi-box pull`）后跑一次 `pibox zsh`，程序部分自动换代，用户配置不受影响。
 
@@ -40,13 +40,27 @@ pibox update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 > 克隆源默认 `https://github.com/qjebbs/pi-box.git`（见 `project.env` 的 `PI_BOX_URL`）；
 > 留空则不自举，需手动 clone 到 `~/.pi-box`（或在 `project.env` 用 `PI_BOX_HOME` 指定位置）。
 
+## compose 扩展
+
+容器定义（镜像、卷 `${PROJECT}-user-data` / `pi-box-tools`、环境变量、入口命令）内置在 pi-box 的 `host/compose/compose.yaml`，
+升级 pi-box 即升级它；项目只在自己的 `.pi-box/docker/compose.extra.yml` 里写「增量」（通常只加一两个挂载）。
+`pibox up` / `pibox zsh` / `pibox down` 调 compose 时总是：
+
+```sh
+docker compose -p ${PROJECT}-pi -f <pi-box>/host/compose/compose.yaml -f .pi-box/docker/compose.extra.yml
+```
+
+（`compose.extra.yml` 不存在时只用第一个 `-f`。）
+
+> 旧版生成的 `.pi-box/docker/compose.yaml` 已废弃：存在时 pibox 会报错提示，把它里面的自定义内容挪到 `compose.extra.yml` 后删除即可。
+
 ## 目录内容
 
 | 文件 | 类别 | 作用 |
 |---|---|---|
 | `setup` | 程序 | 一次性自举：定位/克隆 pi-box，报成功并打印下一步（不启动容器） |
 | `docker/Dockerfile` | 配置 | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链）——让 AI 帮你写 |
-| `docker/compose.yaml` | 配置 | 项目容器定义（卷按项目隔离：`${PROJECT}-user-data`） |
+| `docker/compose.extra.yml` | 配置 | 项目级 compose 扩展（追加挂载/环境变量/端口）。容器定义本身内置在 pi-box、随 pi-box 升级；pibox 用两个 `-f` 组合（内置 + 本文件存在时） |
 | `docker/project.env` | 配置 | `PROJECT` / `PI_BOX_URL` 等项目参数 |
 | `docker/pi-plugins.conf` | 配置 | 本项目选择的 Pi 插件（与 pi-box 基础清单取并集） |
 | `docker/post-create.sh` | 配置 | 容器初始化钩子（装依赖；失败不写完成标记） |

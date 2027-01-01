@@ -23,7 +23,7 @@ scaffold_config() {
   local target="$1" tpl="$base_dir/templates/project" project rel src dst
   project="$(basename "$target")"
   for rel in \
-    .pi-box/docker/Dockerfile .pi-box/docker/compose.yaml \
+    .pi-box/docker/Dockerfile .pi-box/docker/compose.extra.yml \
     .pi-box/docker/post-create.sh .pi-box/docker/ready.sh \
     .pi-box/docker/pi-plugins.conf; do
     src="$tpl/$rel"

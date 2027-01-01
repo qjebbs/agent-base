@@ -26,7 +26,7 @@
    cd <你的项目>
    pibox init
    ```
-   会生成 `.pi-box/` 脚手架（`setup`、`docker/{Dockerfile,compose.yaml,project.env,...}`），随项目仓库提交。
+   会生成 `.pi-box/` 脚手架（`setup`、`docker/{Dockerfile,compose.extra.yml,project.env,...}`），随项目仓库提交。
 
 3. **进 pi 环境，让 AI 帮你写 Dockerfile**
 
@@ -73,10 +73,12 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 | 类别 | 文件 | 升级策略 |
 |---|---|---|
 | **程序部分**（pi-box 维护，勿改） | `.pi-box/setup` `README.md` | **强制升级**：`pibox init` / `pibox up` / `pibox zsh` 每次覆盖为 pi-box 当前版本 |
-| **用户配置**（项目自有，随便改） | `.pi-box/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}` | **不覆盖**：已存在保留，仅缺失时生成模板 |
+| **用户配置**（项目自有，随便改） | `.pi-box/docker/{Dockerfile,compose.extra.yml,project.env,pi-plugins.conf,post-create.sh,ready.sh}` | **不覆盖**：已存在保留，仅缺失时生成模板 |
 
 - `.pi-box/setup`：一次性自举入口（备好 `~/.pi-box`、打印下一步；不启动容器）。
 - `.pi-box/docker/Dockerfile`：`FROM ${BASE_IMAGE}`（pi-box 基础镜像）之上加本项目语言工具链。
+- `.pi-box/docker/compose.extra.yml`：项目级 compose 扩展（通常只加一两个挂载/环境变量/端口）；容器定义本身内置在 pi-box 的 `host/compose/compose.yaml`，随 pi-box 升级，pibox 调 compose 时用两个 `-f` 组合（extra 存在时）。
+- 内置 compose 会带容器 label `pi-box.compose-rev`（内置 compose + extra + Dockerfile 的指纹）：升级 pi-box 改了内置 compose、或改了 extra 后，下次 `pibox up`/`pibox zsh` 自动 `compose up -d` 重建容器（不用手动 `--build`）。
 - `.pi-box/docker/project.env`：`PROJECT`（容器名 `<PROJECT>-pi`、项目卷 `<PROJECT>-user-data`）、`PI_BOX_URL`、`PI_BOX_HOME` 等。
 - `.pi-box/docker/post-create.sh` / `ready.sh`：容器初始化钩子 / 就绪判据。
 - `.pi-box/docker/pi-plugins.conf`：本项目自选的 pi 插件（与 pi-box 的基础清单取并集）。
@@ -84,7 +86,7 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 
 ## 它是怎么跑的
 
-- **宿主**：`~/.zshrc` 里 `source ~/.pi-box/host/shell` → 得到 `pibox` / `zsh` / `pi` / `herdr`；`pibox init` 给项目落 `.pi-box/` 脚手架；`pibox up`/`pibox zsh` 用 docker compose 起容器（镜像构建链：`pi-box:1` 基础镜像 → `<PROJECT>-dev:latest` 项目镜像，base 的 Dockerfile 变了才重建）。
+- **宿主**：`~/.zshrc` 里 `source ~/.pi-box/host/shell` → 得到 `pibox` / `zsh` / `pi` / `herdr`；`pibox init` 给项目落 `.pi-box/` 脚手架；`pibox up`/`pibox zsh` 用 docker compose 起容器（内置 `host/compose/compose.yaml` + 可选项目 `.pi-box/docker/compose.extra.yml` 两个 `-f` 组合；镜像构建链：`pi-box:1` 基础镜像 → `<PROJECT>-dev:latest` 项目镜像，base 的 Dockerfile 变了才重建）。
 - **卷**：项目卷 `<PROJECT>-user-data`（pi 会话/插件/ssh/history，按项目隔离）；共享工具卷 `pi-box-tools`（pi / herdr 二进制）；宿主 `~/.pi-box-shared`（auth/models 等模型配置，所有项目共用）。
 - **容器入口**（`scripts/entrypoint.sh`，容器主进程）：确保共享工具 → 起 herdr server → 看护循环（herdr 挂了重启；工具装不上周期重试；永不退出）。pi 懒启动：需要时（`herdr` attach 前、`pi` 命令）才在 herdr pane 里起 pi。
 - **shell 配置**：容器内 `~/.zshrc` 由 `scripts/init-user-data.sh` 生成（history + 提示符/别名/插件 + 可选项目 `.pi-box/zshrc` / `.pi-box/completions.zsh`），不使用 `ZDOTDIR`；宿主终端用你自己的 `~/.zshrc`。
@@ -96,6 +98,7 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 - `image/Dockerfile` → 基础镜像 `pi-box:1`（Node + 系统 CLI + 用户 `pi` + zsh），只在基础系统变更时重建。
 - `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/pi-box/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`；`scripts/lib/common.sh`（宿主与容器共用，`sha256_of` 等）、`scripts/lib/herdr.sh`（herdr server 检测/拉起）。
 - `host/pibox` → 宿主 CLI 薄分发器；逻辑在 `host/lib/`：`common.sh`（公共函数）、`config.sh`（项目配置/前置检查/compose 定位）、`image.sh`（base 镜像构建链）、`container.sh`（exec/工具升级/就绪检查/herdr/进容器）、`scaffold.sh`（程序部分与用户配置脚手架）、`commands.sh`（`init`/`up`/`zsh`/`down`/`update-tools` 实现）。
+- `host/compose/compose.yaml` → 内置的项目容器定义（所有项目共用、随 pi-box 升级；项目自定义写 `.pi-box/docker/compose.extra.yml`）。
 - `host/shell` → 宿主 shell 函数（`pibox` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
 - `templates/project/` → `pibox init` 复制的项目脚手架。
 - `scripts/pi-plugins.conf` → Pi 插件基础清单。
@@ -120,7 +123,7 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
   - `test-host-shell.sh`：项目根识别（`.pi-box/setup` / `.pi-box/docker/project.env`）、bash + zsh、`pibox` 函数
   - `test-bootstrap.sh`：`.pi-box/setup` 的定位优先级、自举 clone（本地 git 仓库模拟远端）、只自举不进容器
   - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 增删语义、`init-user-data` 链接/`--force` 迁移、容器 `~/.zshrc` source 项目级配置
-  - `test-host-lifecycle.sh`：假 docker 验证 `up` / `zsh` / `down` / `update-tools` 调用编排与缓存判断
+  - `test-host-lifecycle.sh`：假 docker 验证 `up` / `zsh` / `down` / `update-tools` 调用编排与缓存判断（含内置 compose + compose.extra.yml 双 `-f`）
   - `test-entrypoint.sh`：入口看护循环（保活 herdr、pi 懒启动不自动开、工具安装失败重试且不退出容器）
 - 设计：纯 bash（兼容 macOS 自带 bash 3.2）；每个用例用 `mktemp` 沙箱 + 假 HOME / 假 docker / 假 pi，不碰真实环境和 docker；缺 `git` / `jq` / `zsh` 时相关断言自动跳过（退出码 77）。
 
@@ -130,12 +133,25 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 - 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr。
 - 升级 pi/herdr 后，正在运行的 pi 进程退出重进即可；herdr server 由容器入口看护，退出后会被自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
-- 宿主没有 `~/.gitconfig` 时删掉 compose.yaml 里对应的那行只读挂载。
+- 宿主没有 `~/.gitconfig` 时内置只读挂载会建出一个目录，一般无害，可忽略。
+- **旧项目的 `.pi-box/docker/compose.yaml` 已废弃**：内置化后 pibox 不再读取它（存在会直接报错提示），请把其中的自定义内容（通常只是挂载）挪到 `.pi-box/docker/compose.extra.yml` 后删除。内置 compose 升级后新增的卷/环境变量会自动生效，无需同步。
 - **从旧版（原名 `agent-base` / `.agent/` 等）迁移**：
   1. 宿主仓库：`git clone https://github.com/qjebbs/pi-box.git ~/.pi-box`（旧的 `~/.agent-base` 可删）；
      `~/.zshrc` 里改为 `source ~/.pi-box/host/shell`。
   2. 宿主共享目录：`mv ~/.agent-shared ~/.pi-box-shared`（不迁就会新建空目录，需重新登录 pi）。
   3. 项目内：`git mv .agent .pi-box`（或删掉 `.agent/` 后重跑 `pibox init`，再按旧内容改 `Dockerfile` 等）。
-  4. 共享工具卷改名 `pi-box-tools`：首次会重新下载安装 pi/herdr（旧 `agent-tools` 可 `docker volume rm agent-tools`）。
-  5. 项目数据卷（`<PROJECT>-user-data`）与目录结构未变，会话/插件/ssh/history 保留。
+  4. 共享工具卷改名 `pi-box-tools`：首次会自动重新下载安装 pi/herdr（旧 `agent-tools` 确认不需要后 `docker volume rm agent-tools`）。
+     想复用旧卷内容（docker 不支持重命名卷，只能新建 + 复制）：
+     ```sh
+     docker volume create pi-box-tools
+     docker run --rm -v agent-tools:/from:ro -v pi-box-tools:/to <任意带 cp 的镜像> sh -c 'cp -a /from/. /to/'
+     docker volume rm agent-tools
+     ```
+  5. 项目数据卷（`<PROJECT>-user-data`）：卷名只跟 `project.env` 的 `PROJECT` 走，其它项目（如 `diting-user-data`）不受影响；
+     若项目改了 `PROJECT`（本仓库自身从 `agent-base` 改成 `pi-box`），旧卷里的会话/插件/ssh/history 可用同样方式搬过去：
+     ```sh
+     docker volume create pi-box-user-data
+     docker run --rm -v agent-base-user-data:/from:ro -v pi-box-user-data:/to <任意带 cp 的镜像> sh -c 'cp -a /from/. /to/ && chown -R 1000:1000 /to'
+     docker volume rm agent-base-user-data
+     ```
   6. 环境变量/标记：`AGENT_*` → `PI_BOX_*`；`~/.agent-init-done` → `~/.pi-box-init-done`（容器内重新生成）。

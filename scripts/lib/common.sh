@@ -16,3 +16,15 @@ sha256_of() {
     return 1
   fi
 }
+
+# 标准输入内容的 sha256（小写十六进制）；工具选择同 sha256_of
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 | awk '{print $1}'
+  else
+    echo "错误：需要 sha256sum 或 shasum 计算校验值。" >&2
+    return 1
+  fi
+}

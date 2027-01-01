@@ -1,17 +1,24 @@
-# 项目开发容器（pi-box 上层项目）。由 pibox CLI（pi-box 宿主 CLI）统一管理，
-# 项目自有配置（pibox init 不覆盖，可自由修改）。
-# 变量由 CLI 导出：PROJECT / BASE_IMAGE / PI_BOX_HOME / HOME。
+# 项目开发容器（pi-box 内置 compose，由 pi-box 维护、随 pi-box 一起升级，勿改）。
+# 项目自有扩展写在自己的 .pi-box/docker/compose.extra.yml（通常只加挂载/环境变量），
+# pibox 调 compose 时总是两个 -f 组合：
+#   -f <pi-box>/host/compose/compose.yaml -f <项目>/.pi-box/docker/compose.extra.yml（存在时）
+# 本文件不在项目目录里，路径一律相对项目根（PROJECT_DIR）写，不能依赖文件所在目录。
+# （compose 的相对路径都相对第一个 -f 所在目录解析，即 host/compose/，所以挂载源一律写 ${PROJECT_DIR}/${HOME} 这类绝对变量。）
+# 变量由 CLI 导出：PROJECT / BASE_IMAGE / PI_BOX_HOME / PROJECT_DIR（宿主项目根，构建 context）/ HOME。
 services:
   dev:
     image: ${PROJECT}-dev:latest
     build:
-      context: .
-      dockerfile: Dockerfile
+      context: ${PROJECT_DIR}
+      dockerfile: .pi-box/docker/Dockerfile
       args:
         BASE_IMAGE: ${BASE_IMAGE}
     container_name: ${PROJECT}-pi
+    labels:
+      # 由 pibox 导出：compose 定义指纹，内置 compose 升级或 compose.extra.yml 变化时触发容器重建
+      pi-box.compose-rev: ${PI_BOX_COMPOSE_REV:-}
     volumes:
-      - ../..:/workspaces/${PROJECT}
+      - ${PROJECT_DIR}:/workspaces/${PROJECT}
       # 项目卷（pi 会话/插件/ssh/history 的状态）
       - user_data:/home/pi/.pi-box-data
       # 全局共享模型配置（宿主 ~/.pi-box-shared；所有项目共用 auth/models/默认模型）
@@ -20,7 +27,7 @@ services:
       - tools:/home/pi/.local
       # pi-box 仓库只读挂载（容器侧通用脚本与 versions.env）
       - ${PI_BOX_HOME}:/opt/pi-box:ro
-      # 提交者身份沿用宿主；宿主没有 ~/.gitconfig 时删掉这行
+      # 提交者身份沿用宿主（宿主没有 ~/.gitconfig 时 Docker 会建一个目录，一般无害）
       - ${HOME}/.gitconfig:/home/pi/.gitconfig:ro
     environment:
       PI_BOX_PROJECT: ${PROJECT}

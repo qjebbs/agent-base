@@ -1,0 +1,22 @@
+# 项目自有 compose 扩展（pibox init 不覆盖，可自由修改）。
+# 内置的容器定义（镜像/卷/环境/命令）在 pi-box 仓库 host/compose/compose.yaml，随 pi-box 升级；
+# pibox 调 compose 时总是两个 -f 组合（本文件存在时）：
+#   -f <pi-box>/host/compose/compose.yaml -f .pi-box/docker/compose.extra.yml
+# 所以这里只写「增量」：给 dev 服务追加挂载、环境变量、端口等，不要重复内置内容。
+#
+# 变量由 CLI 导出：PROJECT / BASE_IMAGE / PI_BOX_HOME / PROJECT_DIR（宿主项目根，可写 `${PROJECT_DIR}/...`）/ HOME。
+#
+# 例：把一个宿主目录挂进容器（追加挂载用 !override 不需要，compose 会按目标路径合并/覆盖）
+# services:
+#   dev:
+#     volumes:
+#       - ${PROJECT_DIR}/docker/nginx.conf:/etc/nginx/nginx.conf:ro
+#       - ${HOME}/.cache/pip:/home/pi/.cache/pip
+#     environment:
+#       NODE_OPTIONS: --max-old-space-size=4096
+#     ports:
+#       - "127.0.0.1:5432:5432"
+#
+# 注：内置已挂载 ${HOME}/.gitconfig:/home/pi/.gitconfig:ro（只读）；宿主没有 ~/.gitconfig 时
+#     Docker 会按挂载把它建成目录，一般无害，可忽略。
+services: {}

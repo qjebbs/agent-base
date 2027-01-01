@@ -23,7 +23,7 @@ bash "$agent" init "$proj" >/dev/null 2>&1
 assert_eq 0 "$?" "init 退出码 0"
 for f in \
   .pi-box/README.md .pi-box/setup \
-  .pi-box/docker/Dockerfile .pi-box/docker/compose.yaml .pi-box/docker/project.env \
+  .pi-box/docker/Dockerfile .pi-box/docker/compose.extra.yml .pi-box/docker/project.env \
   .pi-box/docker/pi-plugins.conf .pi-box/docker/post-create.sh .pi-box/docker/ready.sh; do
   assert_file "$proj/$f" "init 生成 $f"
 done
@@ -34,15 +34,18 @@ assert_no_file "$proj/.vscode" "不再生成 .vscode/"
 assert_no_file "$proj/.pi-box/zsh" "不再生成 .pi-box/zsh"
 
 assert_grep "PROJECT=proj" "$proj/.pi-box/docker/project.env" "project.env 含 PROJECT=<目录名>"
+assert_no_file "$proj/.pi-box/docker/compose.yaml" "不再生成 compose.yaml（compose 内置在 pi-box）"
 
 # ---- 3) 程序部分强制刷新、用户配置保留 ----
 printf '# my docker\n' >> "$proj/.pi-box/docker/Dockerfile"
-printf '# my compose\n' >> "$proj/.pi-box/docker/compose.yaml"
+printf "# my extra\n" >> "$proj/.pi-box/docker/compose.extra.yml"
 printf '# corrupted\n' > "$proj/.pi-box/setup"
 bash "$agent" init "$proj" >/dev/null 2>&1
 assert_grep "# my docker" "$proj/.pi-box/docker/Dockerfile" "用户配置 Dockerfile 保留"
-assert_grep "# my compose" "$proj/.pi-box/docker/compose.yaml" "用户配置 compose.yaml 保留"
+assert_grep "# my extra" "$proj/.pi-box/docker/compose.extra.yml" "用户配置 compose.extra.yml 保留"
 assert_not_grep "# corrupted" "$proj/.pi-box/setup" "程序文件 .pi-box/setup 被强制刷新"
 
+# ---- 4) init 不创建 compose.yaml（内置 compose 由 pi-box 提供）----
+assert_file "$repo_dir/host/compose/compose.yaml" "内置 host/compose/compose.yaml 存在"
 
 finish
