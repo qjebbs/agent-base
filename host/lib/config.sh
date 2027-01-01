@@ -1,6 +1,6 @@
 # 项目配置与前置检查：读取 .agent/docker/project.env、导出 compose 需要的变量、定位 compose 命令。
 # 结果通过全局变量暴露给其它 lib：project_dir / PROJECT / CONTAINER / COMPOSE_PROJECT /
-# PROJECT_IMAGE / BASE_IMAGE / REPO / ZDOTDIR / COMPOSE_FILE / SHARED_CONFIG_DIR / COMPOSE（数组）。
+# PROJECT_IMAGE / BASE_IMAGE / REPO / COMPOSE_FILE / SHARED_CONFIG_DIR / COMPOSE（数组）。
 
 load_project_config() {
   project_dir="${AGENT_PROJECT_DIR:-$PWD}"
@@ -16,10 +16,9 @@ load_project_config() {
   PROJECT_IMAGE="${PROJECT}-dev:latest"
   BASE_IMAGE="${BASE_IMAGE:-agent-base:1}"
   REPO="/workspaces/${PROJECT}"
-  ZDOTDIR="$REPO/.agent/zsh"
   COMPOSE_FILE="$project_dir/.agent/docker/compose.yaml"
   SHARED_CONFIG_DIR="$HOME/.agent-shared"
-  export PROJECT CONTAINER COMPOSE_PROJECT BASE_IMAGE REPO ZDOTDIR
+  export PROJECT CONTAINER COMPOSE_PROJECT BASE_IMAGE REPO
   export OMLX_BASE_URL="${OMLX_BASE_URL:-}"
   export AGENT_PROJECT_DIR="$project_dir"
 }

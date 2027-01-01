@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 项目 .agent/bootstrap.sh：agent-base 位置解析（AGENT_BASE_HOME / project.env / ~/.agent-base / clone）
-# 以及 .agent/shell 在 zsh 下的加载。
+# 与 .agent/up 的转交行为。
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
@@ -18,7 +18,7 @@ home="$tests_tmp/home"
 mkdir -p "$home"
 
 resolve_bash() { # <额外 env 赋值...>
-  env -u AGENT_BASE_HOME -u AGENT_BASE_URL -u USER_ZDOTDIR HOME="$home" "$@" \
+  env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home" "$@" \
     bash -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' \$1 >/dev/null 2>&1; rc=\$?; printf '%s|%s' \"\$rc\" \"\${AGENT_BASE_HOME:-}\"" _ "${RESOLVE_CLONE:-}"
 }
 
@@ -85,7 +85,7 @@ else
 fi
 assert_no_file "$home3/.agent-base" "不带 --clone 时没有产生 clone"
 
-# ---- 7) zsh 下解析同样可用（bootstrap.sh 被 .agent/shell 以 zsh source）----
+# ---- 7) zsh 下解析同样可用（bootstrap.sh 会被 bash 与 zsh source）----
 if command -v zsh >/dev/null 2>&1; then
   printf 'PROJECT=proj\nAGENT_BASE_HOME=%s\n' "$alt" > "$proj/.agent/docker/project.env"
   out="$(env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home" \

@@ -3,7 +3,7 @@
 # 平时由 agent 函数（host/shell）或项目 .agent/up 调用（项目目录经 AGENT_PROJECT_DIR 传入）。
 #
 # 子命令：
-#   init [目录]                                给新项目生成 .agent/ 与 .agent/zsh/ 脚手架
+#   init [目录]                                给新项目生成 .agent/ 脚手架
 #   up [--build|--rebuild] [--init] [命令...]  确保 base 镜像/项目镜像/容器/初始化，再进 zsh 或执行命令
 #   down                                       停止并删除容器（卷保留）
 #   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
@@ -16,7 +16,7 @@ export AGENT_BASE_HOME="$base_dir"
 usage() {
   cat <<'USAGE'
 用法：agent <子命令>
-  init [目录]                                生成项目脚手架（.agent/、.agent/zsh/）
+  init [目录]                                生成项目脚手架（.agent/）
   up [--build|--rebuild] [--init] [命令...]  确保镜像/容器/初始化后进入 zsh 或执行命令
   down                                       停止并删除容器（卷保留）
   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr

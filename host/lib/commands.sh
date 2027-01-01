@@ -36,7 +36,7 @@ cmd_up() {
   local force_build=0 force_init=0 need_build=0
 
   load_project_config
-  # 程序部分（.agent/up、shell、bootstrap.sh、README.md、.agent/zsh/.agent-base.zshrc/.zprofile）
+  # 程序部分（.agent/up、bootstrap.sh、README.md）
   # 每次 up 都强制覆盖为当前 agent-base 的最新版；用户配置（.agent/docker/*、.zshrc、settings.json）不动。
   scaffold_program "$project_dir"
   require_docker

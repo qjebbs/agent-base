@@ -82,12 +82,12 @@ printf '%s\n' "$err" > "$tests_tmp/err.txt"
 assert_grep "docker 守护进程未运行" "$tests_tmp/err.txt" "docker 未运行时给出提示"
 
 # ---- 8) up 时程序部分被强制刷新（即使直接调用 agent up，不经 init）----
-printf '# stale\n' > "$proj/.agent/shell"
+printf "# stale\n" > "$proj/.agent/bootstrap.sh"
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
   bash "$agent" up >/dev/null 2>&1
-assert_not_grep "# stale" "$proj/.agent/shell" "up 会强制刷新程序部分"
+assert_not_grep "# stale" "$proj/.agent/bootstrap.sh" "up 会强制刷新程序部分"
 
 finish

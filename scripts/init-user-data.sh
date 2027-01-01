@@ -295,9 +295,15 @@ if [[ -e "$zshrc_file" ]] && ! managed "$zshrc_file"; then
 elif { [[ ! -e "$zshrc_file" ]] || managed "$zshrc_file"; } && \
      {
        echo "# $marker —— 由 /opt/agent-base/scripts/init-user-data.sh 生成，勿手改（重跑会覆盖）。"
-       echo "# 容器全局 zsh 配置：history + 交互（提示符/别名/插件）；单一事实源：$history_config 与 $interactive_config。"
+       echo "# 容器全局 zsh 配置：history + 交互（提示符/别名/插件）+ 可选项目级配置。"
+       echo "# 单一事实源：$history_config 与 $interactive_config。"
        echo "source \"$history_config\""
        echo "[[ -r \"$interactive_config\" ]] && source \"$interactive_config\""
+       echo '# 项目级容器 zsh 配置（存在才 source）：<项目>/.agent/zshrc 与 <项目>/.agent/completions.zsh'
+       echo 'if [ -n "${AGENT_REPO:-}" ]; then'
+       echo '  if [ -f "$AGENT_REPO/.agent/zshrc" ]; then source "$AGENT_REPO/.agent/zshrc"; fi'
+       echo '  if [ -f "$AGENT_REPO/.agent/completions.zsh" ]; then source "$AGENT_REPO/.agent/completions.zsh"; fi'
+       echo 'fi'
      } > "$zshrc_file"; then
   :
 else

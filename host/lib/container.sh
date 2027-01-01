@@ -1,5 +1,5 @@
 # 容器运行期操作：exec 封装、工具升级、就绪检查/初始化、等 herdr、进容器。
-# 前置条件：load_project_config / resolve_compose 已执行（CONTAINER / REPO / PROJECT / ZDOTDIR / COMPOSE 就绪）。
+# 前置条件：load_project_config / resolve_compose 已执行（CONTAINER / REPO / PROJECT / COMPOSE 就绪）。
 
 init_docker_exec() {
   DOCKER_EXEC=(docker exec -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT")
@@ -50,10 +50,10 @@ wait_herdr_ready() {
 # 进容器：有参数时执行一条 zsh -lc 命令，否则进交互 zsh
 exec_container() {
   if [ "$#" -gt 0 ]; then
-    exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" -e "ZDOTDIR=$ZDOTDIR" \
+    exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" \
       -w "$REPO" "$CONTAINER" /bin/zsh -lc "$*"
   else
-    exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" -e "ZDOTDIR=$ZDOTDIR" \
+    exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" \
       -w "$REPO" "$CONTAINER" /bin/zsh
   fi
 }

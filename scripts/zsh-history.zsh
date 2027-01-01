@@ -14,7 +14,7 @@
 #   ~/.zsh_history 是指向项目卷内 ~/.agent-data/zsh-history/zsh_history 的符号链接
 #   （由同目录 init-user-data.sh 建立），容器重建历史不丢。
 
-# 调用方已设置 HISTFILE（如 ZDOTDIR 重定向）时尊重之；否则用共享约定路径
+# 调用方已设置 HISTFILE 时尊重之；否则用共享约定路径
 [[ -z "$HISTFILE" ]] && HISTFILE="$HOME/.zsh_history"
 
 # 守护：历史文件存在但不是可写普通文件（挂载点/符号链接配置错误），

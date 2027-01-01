@@ -17,7 +17,6 @@ REPO="${AGENT_REPO:?AGENT_REPO 未设置（compose environment 应注入 /worksp
 cd "$REPO" 2>/dev/null || true
 
 export SHELL=/bin/zsh
-export ZDOTDIR="$REPO/.agent/zsh"
 
 . "$script_dir/lib/herdr.sh"
 

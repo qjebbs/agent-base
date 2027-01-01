@@ -1,8 +1,0 @@
-{
-  "terminal.integrated.env.osx": {
-    "ZDOTDIR": "${workspaceFolder}/.agent/zsh"
-  },
-  "terminal.integrated.env.linux": {
-    "ZDOTDIR": "${workspaceFolder}/.agent/zsh"
-  }
-}

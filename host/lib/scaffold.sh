@@ -1,38 +1,44 @@
 # 项目脚手架：程序部分（agent-base 维护，每次 init/up 强制覆盖为最新）vs 用户配置（项目自有，已存在不覆盖）。
 # 前置条件：base_dir 已设置；模板在 $base_dir/templates/project。
-# ---- 脚手架分两类：程序部分（agent-base 维护，强制升级） vs 用户配置（项目自有，不覆盖）----
-# 程序部分：由 agent-base 维护，agent init 与 agent up 都直接覆盖为最新版（项目不要改）。
 PROGRAM_FILES="
 .agent/README.md
 .agent/bootstrap.sh
 .agent/up
-.agent/shell
-.agent/zsh/.agent-base.zshrc
-.agent/zsh/.zprofile
 "
+
+# 旧版把项目 zsh 配置放在独立目录（.vscode/shell 或 .agent/zsh）：现在统一放 .agent/zshrc。
+# 迁移：项目自有 .zshrc → .agent/zshrc（容器 ~/.zshrc 会自动 source 它）；程序文件直接删除；
+# 其余文件保留原位并告警，目录搬空才 rmdir（绝不 rm -rf）。
+migrate_legacy_zshdir() {
+  local target="$1" dir f base leftover
+  for dir in "$target/.vscode/shell" "$target/.agent/zsh"; do
+    [ -d "$dir" ] || continue
+    if [ -f "$dir/.zshrc" ]; then
+      if [ ! -e "$target/.agent/zshrc" ]; then
+        mv "$dir/.zshrc" "$target/.agent/zshrc"
+        echo "agent: 已把旧 zsh 配置 $dir/.zshrc 迁到 .agent/zshrc（容器 ~/.zshrc 会自动 source 它）。" >&2
+      else
+        echo "WARNING: $target/.agent/zshrc 已存在，保留旧的 $dir/.zshrc 不动（核对后请手动删除 $dir）。" >&2
+      fi
+    fi
+    # agent-base 生成过的程序文件：直接清理
+    rm -f "$dir/.agent-base.zshrc" "$dir/.zprofile"
+    leftover=""
+    for f in "$dir"/* "$dir"/.[!.]*; do
+      [ -e "$f" ] || continue
+      leftover="$leftover $(basename "$f")"
+    done
+    if [ -z "$leftover" ]; then
+      rmdir "$dir" 2>/dev/null && echo "agent: 已移除旧 shell 配置目录 $dir（容器配置见 .agent/zshrc）。" >&2
+    else
+      echo "WARNING: $dir 里还有未迁移/冲突的文件:$leftover；不再使用，核对后可手动删除。" >&2
+    fi
+  done
+}
 
 scaffold_program() {
   local target="$1" tpl="$base_dir/templates/project" rel src dst
-  # 旧版把 ZDOTDIR 放在 .vscode/shell：迁到 .agent/zsh。只搬不删：遇到目标已存在的文件保留两份并告警，
-  # 旧目录只在搬空后 rmdir（绝不 rm -rf，避免误删用户自建文件/符号链接）。
-  if [ -d "$target/.vscode/shell" ]; then
-    mkdir -p "$target/.agent/zsh"
-    for f in "$target/.vscode/shell"/* "$target/.vscode/shell"/.[!.]*; do
-      [ -e "$f" ] || continue
-      base="$(basename "$f")"
-      dst="$target/.agent/zsh/$base"
-      if [ -e "$dst" ]; then
-        echo "WARNING: $dst 已存在，保留旧的 $f 不动（手动核对后再删 .vscode/shell）。" >&2
-      else
-        mv "$f" "$dst"
-      fi
-    done
-    if rmdir "$target/.vscode/shell" 2>/dev/null; then
-      echo "agent: 已把 ZDOTDIR 目录从 .vscode/shell 迁到 .agent/zsh（用户文件已保留）；请同步 .vscode/settings.json 里的 ZDOTDIR。" >&2
-    else
-      echo "WARNING: .vscode/shell 里还有未迁移/冲突的文件，目录暂时保留；核对后手动删除。" >&2
-    fi
-  fi
+  migrate_legacy_zshdir "$target"
   for rel in $PROGRAM_FILES; do
     src="$tpl/$rel"
     dst="$target/$rel"
@@ -78,53 +84,4 @@ scaffold_config() {
     mkdir -p "$(dirname "$dst")"
     sed "s/__PROJECT__/$project/g" "$tpl/.agent/docker/project.env" > "$dst"
   fi
-
-  # .agent/zsh/.zshrc：项目自有配置；不存在则建模板，存在但没接 hook 时幂等追加。
-  zshrc="$target/.agent/zsh/.zshrc"
-  hook_line='[[ -f "${${(%):-%x}:A:h}/.agent-base.zshrc" ]] && source "${${(%):-%x}:A:h}/.agent-base.zshrc"'
-  has_zshrc_hook() {
-    # 只认非注释行里的 .agent-base.zshrc（注释里提到不算已接入）
-    awk '!/^[[:space:]]*#/ && /\.agent-base\.zshrc/ { found = 1 } END { exit !found }' "$1"
-  }
-  if [ ! -e "$zshrc" ]; then
-    mkdir -p "$(dirname "$zshrc")"
-    cat > "$zshrc" <<EOF
-# agent-base：接入项目关联 zsh 配置（接回全局配置、挂容器入口命令与项目补全）。
-# 项目自有 zsh 配置写在这里；下面一行接入 agent-base 项目关联配置（勿删）。
-$hook_line
-EOF
-  elif ! has_zshrc_hook "$zshrc"; then
-    {
-      printf '\n# agent-base：接入项目关联 zsh 配置（接回全局配置、挂容器入口命令与项目补全）。\n'
-      printf '# 项目自有 zsh 配置写在这里；下面一行接入 agent-base 项目关联配置（勿删）。\n'
-      printf '%s\n' "$hook_line"
-    } >> "$zshrc"
-  fi
-
-  # .vscode/settings.json：项目自有；不存在则生成；已存在缺 ZDOTDIR/.agent/zsh 时尝试自动合并（保留其余设置）。
-  settings="$target/.vscode/settings.json"
-  if [ ! -e "$settings" ]; then
-    mkdir -p "$(dirname "$settings")"
-    cp "$tpl/.vscode/settings.json" "$settings"
-  elif ! grep -q '\.agent/zsh' "$settings"; then
-    merged=0
-    if command -v jq >/dev/null 2>&1 && jq -e . "$settings" >/dev/null 2>&1; then
-      tmp="$(mktemp "$settings.XXXXXX")"
-      if jq --slurpfile t "$tpl/.vscode/settings.json" '. * $t[0]' "$settings" > "$tmp" 2>/dev/null && mv "$tmp" "$settings"; then
-        merged=1
-      else
-        rm -f "$tmp"
-      fi
-    fi
-    if [ "$merged" -eq 1 ]; then
-      echo "agent: 已在 $settings 补上 ZDOTDIR → \${workspaceFolder}/.agent/zsh（原有设置保留）。" >&2
-    elif grep -q 'ZDOTDIR' "$settings"; then
-      echo "WARNING: $settings 里的 ZDOTDIR 未指向 \${workspaceFolder}/.agent/zsh，VS Code 终端不会加载项目 zsh 配置；请手动合并：" >&2
-      sed 's/^/  /' "$tpl/.vscode/settings.json" >&2
-    else
-      echo "WARNING: $settings 里没有 ZDOTDIR，VS Code 集成终端不会加载项目 .agent/zsh/.zshrc（需要 jq 才能自动合并）；请手动合并：" >&2
-      sed 's/^/  /' "$tpl/.vscode/settings.json" >&2
-    fi
-  fi
 }
-

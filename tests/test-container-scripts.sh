@@ -132,6 +132,8 @@ perm="$(ls -ld "$h/.agent-data/ssh" 2>/dev/null | awk '{print $1}')"
 assert_eq "drwx------" "$perm" "卷侧 ssh 目录权限 700"
 assert_grep "zsh-history.zsh" "$h/.zshrc" "容器 ~/.zshrc 接入 zsh-history.zsh"
 assert_grep "zsh-interactive.zsh" "$h/.zshrc" "容器 ~/.zshrc 接入 zsh-interactive.zsh"
+assert_grep "AGENT_REPO/.agent/zshrc" "$h/.zshrc" "容器 ~/.zshrc 接入项目 .agent/zshrc"
+assert_grep "AGENT_REPO/.agent/completions.zsh" "$h/.zshrc" "容器 ~/.zshrc 接入项目补全"
 
 run_iud "$h" >/dev/null 2>&1
 assert_eq 0 "$?" "重复运行退出码 0（幂等）"
@@ -165,4 +167,35 @@ assert_grep "# my own zshrc" "$h3/.zshrc" "非托管 ~/.zshrc 不被覆盖"
 assert_grep "不受本脚本托管" "$tests_tmp/err.txt" "非托管 ~/.zshrc 给出告警"
 cleanup_tmp
 
+
+start_tmp
+# 容器 ~/.zshrc 会 source 项目级 .agent/zshrc 与 .agent/completions.zsh（用 zsh 实测）
+if command -v zsh >/dev/null 2>&1; then
+  h4="$tests_tmp/h4"
+  make_iud_home "$h4"
+  repo4="$tests_tmp/repo4"
+  mkdir -p "$repo4/.agent"
+  printf 'echo "[proj-zshrc]"\n' > "$repo4/.agent/zshrc"
+  printf 'echo "[proj-completions]"\n' > "$repo4/.agent/completions.zsh"
+  env HOME="$h4" AGENT_REPO="$repo4" bash "$repo_dir/scripts/init-user-data.sh" >/dev/null 2>&1
+  out="$(env HOME="$h4" AGENT_REPO="$repo4" zsh -c 'source "$HOME/.zshrc"' 2>&1)"
+  case "$out" in
+    *"[proj-zshrc]"*) pass "zsh 读容器 ~/.zshrc 时 source 项目 .agent/zshrc" ;;
+    *) fail "zsh 读容器 ~/.zshrc 时 source 项目 .agent/zshrc" "$out" ;;
+  esac
+  case "$out" in
+    *"[proj-completions]"*) pass "zsh 读容器 ~/.zshrc 时 source 项目 .agent/completions.zsh" ;;
+    *) fail "zsh 读容器 ~/.zshrc 时 source 项目 .agent/completions.zsh" "$out" ;;
+  esac
+  # 没有项目配置时也不报错
+  repo5="$tests_tmp/repo5"
+  mkdir -p "$repo5"
+  if env HOME="$h4" AGENT_REPO="$repo5" zsh -c 'source "$HOME/.zshrc"' >/dev/null 2>&1; then
+    pass "项目无 .agent/zshrc 时 ~/.zshrc 正常加载"
+  else
+    fail "项目无 .agent/zshrc 时 ~/.zshrc 正常加载" "返回非 0"
+  fi
+else
+  printf '  skip zsh source 断言（未安装 zsh）\n'
+fi
 finish
