@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agent —— agent-base 宿主 CLI：镜像构建链（base → 项目）、容器生命周期、共享工具升级、脚手架生成。
-# 平时由项目 .agent/up / .agent/down 包装调用（项目目录经 AGENT_PROJECT_DIR 传入）。
+# 平时由 agent 函数（host/shell）或项目 .agent/up 调用（项目目录经 AGENT_PROJECT_DIR 传入）。
 #
 # 子命令：
 #   up [--build|--rebuild] [--init] [命令...]  确保 base 镜像/项目镜像/容器/初始化，再进 zsh 或执行命令
@@ -162,7 +162,7 @@ esac
 # ---- 项目配置 ----
 project_dir="${AGENT_PROJECT_DIR:-$PWD}"
 project_dir="$(cd "$project_dir" && pwd)"
-# 程序部分（.agent/up|down|shell|bootstrap.sh|README.md、.agent/zsh/.agent-base.zshrc|.zprofile）强制升级：
+# 程序部分（.agent/up、shell、bootstrap.sh、README.md、.agent/zsh/.agent-base.zshrc/.zprofile）强制升级：
 # 每次 up 都覆盖为当前 agent-base 的最新版；用户配置（.agent/docker/*、.zshrc、settings.json）不动。
 if [ "$cmd" != "down" ]; then
   scaffold_program "$project_dir"
