@@ -6,28 +6,13 @@ set -euo pipefail
 REPO="${AGENT_REPO:?AGENT_REPO 未设置}"
 PROJECT="${AGENT_PROJECT:-$(basename "$REPO")}"
 
-herdr_running() {
-  case "$(herdr status 2>/dev/null || true)" in
-    *"status: running"*) return 0 ;;
-    *) return 1 ;;
-  esac
-}
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$script_dir/lib/herdr.sh"
 
-# herdr server 不在就起一个（正常由容器入口起；这是 server 意外退出等情况的兜底）
-if ! herdr_running; then
-  if command -v setsid >/dev/null 2>&1; then
-    setsid herdr server >/dev/null 2>&1 < /dev/null &
-  else
-    herdr server >/dev/null 2>&1 &
-  fi
-  for _ in $(seq 1 75); do
-    herdr_running && break
-    sleep 0.2
-  done
-  if ! herdr_running; then
-    echo "ensure-pi: ERROR herdr server 未能在 15s 内启动。" >&2
-    exit 1
-  fi
+# herdr server 不在就起一个（正常由容器入口看护；这里兜底）
+if ! ensure_herdr_server; then
+  echo "ensure-pi: ERROR herdr server 未能在 15s 内启动。" >&2
+  exit 1
 fi
 
 # 已有 pi agent？直接返回（退出后 herdr 会清掉 agent 记录，这里就是「有没有」的事实来源）

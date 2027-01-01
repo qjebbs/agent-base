@@ -47,7 +47,7 @@
 ## 目录内容
 
 - `image/Dockerfile` → base 镜像（Node + 系统 CLI + 用户 `pi` + zsh），只在基础系统变更时重建。
-- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/agent-base/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`；`scripts/lib/common.sh` 是宿主与容器共用的函数库（`sha256_of` 等）。
+- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/agent-base/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`；`scripts/lib/common.sh` 是宿主与容器共用的函数库（`sha256_of` 等），`scripts/lib/herdr.sh` 是 herdr server 检测/拉起的容器侧公共函数（entrypoint 与 ensure-pi 共用）。
 - `host/agent` → 宿主 CLI 薄分发器；逻辑在 `host/lib/`：`common.sh`（公共函数）、`config.sh`（项目配置/前置检查/compose 定位）、`image.sh`（base 镜像构建链）、`container.sh`（exec/工具升级/就绪检查/herdr/进容器）、`scaffold.sh`（程序部分与用户配置脚手架）、`commands.sh`（`init`/`up`/`down`/`update-tools` 实现）。
 - `host/shell` → 宿主 shell 函数（`agent` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
 - `templates/project/` → `agent init` 复制的项目脚手架。
@@ -79,12 +79,14 @@
   - `test-zsh-rc.sh`：`ZDOTDIR` 接回优先级（`AGENT_USER_ZDOTDIR` / `USER_ZDOTDIR` / `~/.zshenv` / `$HOME`）、幂等、`.zprofile`
   - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 增删语义、`init-user-data` 链接与 `--force` 迁移
   - `test-host-lifecycle.sh`：假 docker 验证 `up` / `down` / `update-tools` 调用编排与缓存判断
+  - `test-entrypoint.sh`：入口看护循环（herdr/pi 自动补齐、pi 退出后自动重开、工具安装失败重试且不退出容器）
 - 设计：纯 bash（兼容 macOS 自带 bash 3.2）；每个用例用 `mktemp` 沙箱 + 假 HOME / 假 docker / 假 pi，不碰真实环境和 docker；缺 `git` / `jq` / `zsh` 时相关断言自动跳过（退出码 77）。
 
 ## 注意事项
 
+- **生命周期**：容器主进程是 `scripts/entrypoint.sh` 的看护循环（永不退出）——`pi` 是 herdr pane 里的子进程，**pi 退出不会让容器退出**，空闲 5s 内会被自动重开；herdr server 挂了会被重新拉起；共享工具装不上也会周期重试。容器本身若被停止/重建，靠 compose 的 `restart: unless-stopped` 自动拉起，重启后入口同样自动回到「herdr + pi」就绪状态（`agent up` 也会顺手补齐）。
 - 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr + pi。
-- 升级 pi/herdr 后，正在运行的 pi 进程需要退出重进；herdr server 由容器入口看护，退出后 1s 自动重启。
+- 升级 pi/herdr 后，正在运行的 pi 进程需要退出重进（或杀掉后等看护循环自动重开）；herdr server 由容器入口看护，退出后会被自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
 - 宿主没有 `~/.gitconfig` 时删掉 compose.yaml 里对应的那行只读挂载。
 - 不要从某个项目的集成终端里启动 VS Code（`code <别的目录>`）：`ZDOTDIR` 会被继承进 VS Code 进程，之后所有窗口的终端都加载那个项目的 `.agent/zsh`（表现是串项目、报旧脚手架错误）。彻底退出 VS Code 后从 Dock/Finder 重开即可。
