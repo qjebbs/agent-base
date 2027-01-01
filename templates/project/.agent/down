@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# 程序文件（agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
-# 停止并删除本项目开发容器（命名卷保留）。
-set -euo pipefail
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-project="$(cd "$here/.." && pwd)"
-. "$here/bootstrap.sh"
-agent_base_resolve "$project" --clone
-exec env AGENT_PROJECT_DIR="$project" AGENT_BASE_HOME="$AGENT_BASE_HOME" bash "$AGENT_BASE_HOME/host/agent" down "$@"

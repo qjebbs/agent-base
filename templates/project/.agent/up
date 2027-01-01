@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 程序文件（agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
-# 本项目开发容器入口（委托 agent-base 宿主 CLI）。
-# 首次运行若没找到 agent-base，会按 .agent/docker/project.env 里的 AGENT_BASE_URL 自动克隆。
+# 薄引导：本机没有 agent-base 时按 .agent/docker/project.env 的 AGENT_BASE_URL 自动克隆，
+# 然后把命令转交给 agent-base 的宿主 CLI（等价于 `agent up`）。
 # 用法：.agent/up [--build] [--init] [命令...]
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 project="$(cd "$here/.." && pwd)"
 . "$here/bootstrap.sh"
 agent_base_resolve "$project" --clone
-exec env AGENT_PROJECT_DIR="$project" AGENT_BASE_HOME="$AGENT_BASE_HOME" bash "$AGENT_BASE_HOME/host/agent" up "$@"
+exec env AGENT_PROJECT_DIR="$project" AGENT_BASE_HOME="$AGENT_BASE_HOME" bash "$AGENT_BASE_HOME/host/agent" up ${1+"$@"}

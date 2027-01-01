@@ -19,7 +19,7 @@
   （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/`、`.vscode/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
 
 **脚手架两类文件（升级策略）**
-- **程序部分**（agent-base 维护，勿改）：`.agent/up`、`.agent/down`、`.agent/shell`、`.agent/bootstrap.sh`、`.agent/README.md`、`.vscode/shell/.agent-base.zshrc`、`.vscode/shell/.zprofile`。
+- **程序部分**（agent-base 维护，勿改）：`.agent/up`（薄引导）、`.agent/shell`、`.agent/bootstrap.sh`、`.agent/README.md`、`.vscode/shell/.agent-base.zshrc`、`.vscode/shell/.zprofile`。
   `agent init` **和** `agent up` 都会将其强制覆盖为当前 agent-base 的最新版——所以升级 agent-base（`git -C ~/.agent-base pull`）后再跑一次 `.agent/up`，程序部分自动换代。
 - **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.vscode/shell/.zshrc`、`.vscode/settings.json`。已存在就保留，仅缺失时生成模板；`.vscode/shell/.zshrc` 若不接 hook 只会幂等追加一行 source。
 
@@ -28,11 +28,11 @@
 - `source .agent/shell`（宿主 zsh）只解析位置不克隆（不在 shell 启动时联网）；找不到时会提示先跑 `.agent/up`。
 
 **项目内入口**
-- `.agent/up` → 进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
+- `agent up`（= `./.agent/up`）→ 进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
 - `.agent/up <命令>` → 在容器里执行一条命令后退出（如 `make check`）。
 - `.agent/up --build` → 重建 base（已变更时）与项目镜像、重建容器。
 - `.agent/up --init` → 强制重跑初始化（`post-create.sh`）。
-- `.agent/down` → 停止并删除容器（命名卷保留）。
+- `agent down` → 停止并删除容器（命名卷保留）。（项目里的 `.agent/down` 已废弃，`agent init`/`up` 会自动删掉旧文件）
 - `source .agent/shell` → 宿主得到 `zsh` / `pi` / `herdr`。
 
 **工具升级（不重建镜像）**

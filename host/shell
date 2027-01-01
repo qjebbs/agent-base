@@ -12,7 +12,8 @@ _agent_cli="$_agent_host_dir/agent"
 _agent_find_project() {
   local d="$PWD"
   while [ -n "$d" ] && [ "$d" != "/" ]; do
-    if [ -f "$d/.agent/up" ]; then
+    # 项目根认这两个标记：.agent/up（薄引导）或 .agent/docker/project.env
+    if [ -f "$d/.agent/up" ] || [ -f "$d/.agent/docker/project.env" ]; then
       printf '%s\n' "$d"
       return 0
     fi

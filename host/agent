@@ -29,7 +29,6 @@ PROGRAM_FILES="
 .agent/README.md
 .agent/bootstrap.sh
 .agent/up
-.agent/down
 .agent/shell
 .vscode/shell/.agent-base.zshrc
 .vscode/shell/.zprofile
@@ -43,9 +42,14 @@ scaffold_program() {
     mkdir -p "$(dirname "$dst")"
     cp "$src" "$dst"
     case "$rel" in
-      .agent/up|.agent/down) chmod +x "$dst" ;;
+      .agent/up) chmod +x "$dst" ;;
     esac
   done
+  # 已废弃的程序文件：down 已并入 agent CLI（`agent down`）
+  if [ -e "$target/.agent/down" ]; then
+    rm -f "$target/.agent/down"
+    echo "agent: 已移除 $target/.agent/down（改用 agent down）。" >&2
+  fi
 }
 
 # 用户配置：项目自有，已存在就跳过（保留项目改动）；只在缺失时生成。

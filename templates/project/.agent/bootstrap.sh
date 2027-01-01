@@ -1,6 +1,6 @@
-# agent-base 位置解析与自举（被 .agent/up / .agent/down / .agent/shell source）。
+# agent-base 位置解析与自举（被 .agent/up（bash）与 .agent/shell（zsh）source）。
 # 程序文件（agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
-# 兼容 bash 与 zsh：被 .agent/up|down（bash）与 .agent/shell（zsh）source。
+# 兼容 bash 与 zsh：被 .agent/up（bash）与 .agent/shell（zsh）source。
 #
 # 解析顺序（第一个存在 host/agent 的胜出）：
 #   1) $AGENT_BASE_HOME 环境变量

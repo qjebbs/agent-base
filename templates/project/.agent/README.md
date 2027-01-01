@@ -6,7 +6,7 @@
 
 | 类别 | 文件 | 升级策略 |
 |---|---|---|
-| **程序部分**（agent-base 维护，勿改） | `.agent/up` `down` `shell` `bootstrap.sh` `README.md`、`.vscode/shell/.agent-base.zshrc` `.zprofile` | **强制升级**：`agent init` 与 `agent up` 每次都会覆盖为 agent-base 当前版本 |
+| **程序部分**（agent-base 维护，勿改） | `.agent/up` `shell` `bootstrap.sh` `README.md`、`.vscode/shell/.agent-base.zshrc` `.zprofile` | **强制升级**：`agent init` 与 `agent up` 每次都会覆盖为 agent-base 当前版本 |
 | **用户配置**（项目自有，随便改） | `.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.vscode/shell/.zshrc`、`.vscode/settings.json` | **不覆盖**：已存在就保留；仅缺失时生成模板 |
 
 所以升级 agent-base（`git -C ~/.agent-base pull`）后，跑一次 `.agent/up` 就把程序部分换成最新版，用户配置不受影响。
@@ -22,11 +22,14 @@
 前置：Docker（含 `docker compose`）、git。
 
 ```bash
-.agent/up --build     # 首次：构建 base + 项目镜像并启动容器，进入 zsh
-.agent/up             # 之后：直接进容器 zsh
-.agent/up make check  # 在容器里跑一条命令后退出
-.agent/down           # 停止并删除容器（命名卷保留）
+agent up --build      # 首次：构建 base + 项目镜像并启动容器，进入 zsh
+agent up              # 之后：直接进容器 zsh
+agent up make check   # 在容器里跑一条命令后退出
+agent down            # 停止并删除容器（命名卷保留）
+agent update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 ```
+
+项目里只保留一个**薄引导** `.agent/up`：本机没有 agent-base 时负责自举 clone，然后转交 `agent up`（所以 `./.agent/up` 与 `agent up` 等价）；`.agent/down` 已废弃，统一用 `agent down`。
 
 首次运行若本机没有 agent-base，`.agent/up` 会按 `project.env` 里的 `AGENT_BASE_URL` 自动克隆到
 `~/.agent-base`（可用 `AGENT_BASE_HOME` 改位置）。**所以新同事 clone 完仓库只要跑 `.agent/up`。**
@@ -37,7 +40,7 @@
 
 | 文件 | 类别 | 作用 |
 |---|---|---|
-| `up` / `down` | 程序 | 容器入口（转发到 agent-base 宿主 CLI；`up` 负责自举） |
+| `up` | 程序 | 薄引导：解析/自举 agent-base 后转交 `agent up`（与 `agent up` 等价） |
 | `bootstrap.sh` | 程序 | 解析 agent-base 位置；缺失时按 `AGENT_BASE_URL` clone |
 | `shell` | 程序 | 宿主 `source .agent/shell` 得到 `zsh` / `pi` / `herdr` 命令 |
 | `docker/Dockerfile` | 配置 | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链） |
