@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# 程序文件（agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
+# 一次性自举：确保本机有 agent-base（没有就按 .agent/docker/project.env 的 AGENT_BASE_URL 克隆），
+# 报成功并打印下一步；不启动容器、不进 shell——之后用 agent / pi / herdr 命令。
+#
+# 解析顺序（第一个存在 host/agent 的胜出）：
+#   1) 项目 .agent/docker/project.env 里的 AGENT_BASE_HOME（项目特例）
+#   2) $HOME/.agent-base
+#   3) 都没有则按 AGENT_BASE_URL（环境变量或 project.env）clone 到 clone 目标
+# clone 目标：project.env 的 AGENT_BASE_HOME → $HOME/.agent-base
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+project="$(cd "$here/.." && pwd)"
+
+agent_base_ok() { [ -f "$1/host/agent" ]; }
+
+# 从 project.env 取一个 KEY=VALUE 的值（去掉引号与首尾空白）；没有则输出空
+agent_base_env_val() {
+  local f="$1/.agent/docker/project.env"
+  [ -f "$f" ] || return 0
+  grep -E "^[[:space:]]*$2=" "$f" 2>/dev/null | tail -n 1 | cut -d= -f2- \
+    | tr -d "\"'" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' || true
+}
+
+agent_base_url() {
+  local root="$1" url
+  url="${AGENT_BASE_URL:-$(agent_base_env_val "$root" AGENT_BASE_URL)}"
+  printf '%s' "$url"
+}
+
+base_env="$(agent_base_env_val "$project" AGENT_BASE_HOME)"
+base=""
+for candidate in "$base_env" "$HOME/.agent-base"; do
+  [ -n "$candidate" ] || continue
+  if agent_base_ok "$candidate"; then
+    base="$candidate"
+    break
+  fi
+done
+
+if [ -z "$base" ]; then
+  dest="${base_env:-$HOME/.agent-base}"
+  url="$(agent_base_url "$project")"
+  if [ -z "$url" ]; then
+    echo "错误：找不到 agent-base（$dest）。请在 .agent/docker/project.env 里写 AGENT_BASE_URL（跑 .agent/setup 会自动克隆），" >&2
+    echo "      或在其中写 AGENT_BASE_HOME 指向已有仓库。" >&2
+    exit 1
+  fi
+  if ! command -v git >/dev/null 2>&1; then
+    echo "错误：需要 git 才能自举 agent-base（$url）。" >&2
+    exit 1
+  fi
+  echo "agent: 未找到 agent-base，正在克隆 $url → $dest …" >&2
+  mkdir -p "$(dirname "$dest")"
+  if ! git clone "$url" "$dest" >/dev/null 2>&1 || ! agent_base_ok "$dest"; then
+    echo "错误：克隆 agent-base 失败（$url → $dest）；检查仓库地址与网络。" >&2
+    exit 1
+  fi
+  base="$dest"
+fi
+
+echo "安装就绪。"
+echo "  确保在宿主机 ~/.zshrc 加入: source \"$base/host/shell\""
+echo "可用命令："
+echo "  agent   # 容器管理"
+echo "  pi      # 开 pi 会话"
+echo "  herdr   # 开 herdr 中的 pi 会话"

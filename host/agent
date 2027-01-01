@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agent —— agent-base 宿主 CLI（薄分发器）：逻辑在 host/lib/*.sh。
-# 平时由 agent 函数（host/shell）或项目 .agent/up 调用（项目目录经 AGENT_PROJECT_DIR 传入）。
+# 平时由 agent 函数（host/shell）调用（项目目录经 AGENT_PROJECT_DIR 传入）。
 #
 # 子命令：
 #   init [目录]                                给新项目生成 .agent/ 脚手架

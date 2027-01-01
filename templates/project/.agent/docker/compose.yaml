@@ -1,4 +1,4 @@
-# 项目开发容器（agent-base 上层项目）。由 .agent/up（agent-base 宿主 CLI）统一管理，
+# 项目开发容器（agent-base 上层项目）。由 agent CLI（agent-base 宿主 CLI）统一管理，
 # 项目自有配置（agent init 不覆盖，可自由修改）。
 # 变量由 CLI 导出：PROJECT / BASE_IMAGE / AGENT_BASE_HOME / HOME。
 services:

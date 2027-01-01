@@ -6,7 +6,7 @@
 
 | 类别 | 文件 | 升级策略 |
 |---|---|---|
-| **程序部分**（agent-base 维护，勿改） | `.agent/up` `bootstrap.sh` `README.md` | **强制升级**：`agent init` 与 `agent up` 每次都会覆盖为 agent-base 当前版本 |
+| **程序部分**（agent-base 维护，勿改） | `.agent/setup` `README.md` | **强制升级**：`agent init` 与 `agent up` 每次都会覆盖为 agent-base 当前版本 |
 | **用户配置**（项目自有，随便改） | `.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}` | **不覆盖**：已存在就保留；仅缺失时生成模板 |
 
 所以升级 agent-base（`git -C ~/.agent-base pull`）后，跑一次 `agent up` 就把程序部分换成最新版，用户配置不受影响。
@@ -36,11 +36,11 @@ agent down            # 停止并删除容器（命名卷保留）
 agent update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 ```
 
-项目里的 `.agent/up` 是**仅自举**入口：本机没有 agent-base 时按 `AGENT_BASE_URL` 自动 clone，
+项目里的 `.agent/setup` 是**一次性自举**入口：本机没有 agent-base 时按 `AGENT_BASE_URL` 自动 clone，
 打印后续提示后退出（**不启动容器**，容器操作一律用 `agent` 命令）。
 
-首次运行若本机没有 agent-base，`.agent/up` 会按 `project.env` 里的 `AGENT_BASE_URL` 自动克隆到
-`~/.agent-base`。新同事 clone 完仓库先跑 `.agent/up` 自举，再按提示
+首次运行若本机没有 agent-base，`.agent/setup` 会按 `project.env` 里的 `AGENT_BASE_URL` 自动克隆到
+`~/.agent-base`。新同事 clone 完仓库先跑 `.agent/setup` 自举，再按提示
 `source` 一次 host/shell，之后 `agent up`。
 
 > 克隆源默认 `https://github.com/qjebbs/agent-base.git`（见 `project.env` 的 `AGENT_BASE_URL`）；留空则不自举，需手动 clone 到 `~/.agent-base`（或在 `project.env` 用 `AGENT_BASE_HOME` 指定位置）。
@@ -49,8 +49,7 @@ agent update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 
 | 文件 | 类别 | 作用 |
 |---|---|---|
-| `up` | 程序 | 仅自举：解析/自举 agent-base 后打印提示（不启动容器） |
-| `bootstrap.sh` | 程序 | 解析 agent-base 位置；缺失时按 `AGENT_BASE_URL` clone |
+| `setup` | 程序 | 一次性自举：定位/克隆 agent-base，报成功并打印下一步（不启动容器） |
 | `docker/Dockerfile` | 配置 | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链） |
 | `docker/compose.yaml` | 配置 | 项目容器定义（卷按项目隔离：`${PROJECT}-user-data`） |
 | `docker/project.env` | 配置 | `PROJECT` / `AGENT_BASE_URL` 等项目参数 |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# host/shell：项目根识别（.agent/up 或 .agent/docker/project.env）与 agent/zsh/pi/herdr 函数装载
+# host/shell：项目根识别（.agent/setup 或 .agent/docker/project.env）与 agent/zsh/pi/herdr 函数装载
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
@@ -11,16 +11,16 @@ proj="$tests_tmp/proj"
 mkdir -p "$proj/.agent/docker" "$proj/a/b/c"
 printf 'PROJECT=proj\n' > "$proj/.agent/docker/project.env"
 
-# ---- bash 下识别项目根（只有 project.env，没有 .agent/up）----
+# ---- bash 下识别项目根（只有 project.env，没有 .agent/setup）----
 out="$(bash -c "source '$shell_file'; cd '$proj/a/b/c' && _agent_find_project" 2>&1)"
 assert_eq "$proj" "$out" "bash：从子目录向上找到项目根（project.env 标记）"
 
-# ---- 只有 .agent/up 也能识别 ----
+# ---- 只有 .agent/setup 也能识别 ----
 proj2="$tests_tmp/proj2"
 mkdir -p "$proj2/.agent" "$proj2/sub"
-printf '#!/usr/bin/env bash\n' > "$proj2/.agent/up"
+printf '#!/usr/bin/env bash\n' > "$proj2/.agent/setup"
 out="$(bash -c "source '$shell_file'; cd '$proj2/sub' && _agent_find_project" 2>&1)"
-assert_eq "$proj2" "$out" "bash：.agent/up 也可作项目标记"
+assert_eq "$proj2" "$out" "bash：.agent/setup 也可作项目标记"
 
 # ---- 不在项目内 → 返回非 0 ----
 outside="$tests_tmp/outside"

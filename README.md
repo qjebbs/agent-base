@@ -19,19 +19,19 @@
   （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
 
 **脚手架两类文件（升级策略）**
-- **程序部分**（agent-base 维护，勿改）：`.agent/up`（仅自举入口）、`.agent/bootstrap.sh`（定位/自举 agent-base 的函数库）、`.agent/README.md`。
+- **程序部分**（agent-base 维护，勿改）：`.agent/setup`（一次性自举：备好 agent-base 后打印下一步，不进容器；内含定位/克隆逻辑）、`.agent/README.md`。
   `agent init` **和** `agent up` 都会将其强制覆盖为当前 agent-base 的最新版——所以升级 agent-base（`git -C ~/.agent-base pull`）后再跑一次 `agent up`，程序部分自动换代。
 - **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`。已存在就保留，仅缺失时生成模板。
 
 **新同事上手**
-- clone 项目仓库 → 跑 `.agent/up` 自举 agent-base（缺失时按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`）；按它的提示在 `~/.zshrc` 里 `source ~/.agent-base/host/shell`（一次性），之后在项目里 `agent up` 进容器。
+- clone 项目仓库 → 跑 `.agent/setup`：备好 agent-base（缺失时按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`）并报成功，不启动容器；按提示在 `~/.zshrc` 里 `source ~/.agent-base/host/shell`（一次性），之后在项目里用 `agent up`（或 `pi` / `herdr`）。
 
 **项目内入口**
 - `agent up` → 进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
 - `agent up <命令>` → 在容器里执行一条命令后退出（如 `make check`）。
 - `agent up --build` → 重建 base（已变更时）与项目镜像、重建容器。
 - `agent up --init` → 强制重跑初始化（`post-create.sh`）。
-- `agent down` → 停止并删除容器（命名卷保留）。（项目里的 `.agent/down` 已废弃，`agent init`/`up` 会自动删掉旧文件）
+- `agent down` → 停止并删除容器（命名卷保留）。
 - `agent update-tools` → 只更新共享工具卷里的 pi / herdr。
 
 **容器 shell 配置**
@@ -72,9 +72,9 @@
 
 - 跑全部：`bash tests/run.sh`；按文件名子串过滤：`bash tests/run.sh cli`。
 - 用例：
-  - `test-cli.sh`：`agent init` 脚手架、程序部分强制刷新 / 用户配置保留、旧 shell 配置目录迁移（`.vscode/shell`、`.agent/zsh` → `.agent/zshrc`）、`.agent/down` 清理
-  - `test-host-shell.sh`：项目根识别（`project.env` / `.agent/up`）、bash + zsh、`agent` 函数
-  - `test-bootstrap.sh`：`agent_base_resolve` 优先级、`--clone` 自举（本地 git 仓库模拟远端）、`.agent/up` 转交 CLI
+  - `test-cli.sh`：`agent init` 脚手架、程序部分强制刷新 / 用户配置保留
+  - `test-host-shell.sh`：项目根识别（`project.env` / `.agent/setup`）、bash + zsh、`agent` 函数
+  - `test-bootstrap.sh`：`.agent/setup` 的 agent-base 定位优先级、自举 clone（本地 git 仓库模拟远端）、只自举不进容器
   - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 增删语义、`init-user-data` 链接/`--force` 迁移、容器 `~/.zshrc` source 项目级配置
   - `test-host-lifecycle.sh`：假 docker 验证 `up` / `down` / `update-tools` 调用编排与缓存判断
   - `test-entrypoint.sh`：入口看护循环（保活 herdr、pi 懒启动不自动开、工具安装失败重试且不退出容器）

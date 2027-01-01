@@ -1,123 +1,110 @@
 #!/usr/bin/env bash
-# 项目 .agent/bootstrap.sh：agent-base 位置解析（project.env 的 AGENT_BASE_HOME / ~/.agent-base / clone）
-# 与 .agent/up 的转交行为。
+# 项目 .agent/setup：agent-base 定位优先级（project.env 的 AGENT_BASE_HOME → ~/.agent-base）、
+# 自举 clone（本地 git 仓库模拟远端）、只自举不进容器。
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-start_suite "bootstrap.sh：agent-base 定位与自举"
+start_suite ".agent/setup：agent-base 定位与自举"
 start_tmp
 
-lib="$repo_dir/templates/project/.agent/bootstrap.sh"
 proj="$tests_tmp/proj"
-mkdir -p "$proj/.agent/docker"
-cp "$lib" "$proj/.agent/bootstrap.sh"
-printf 'PROJECT=proj\nAGENT_BASE_URL=\n' > "$proj/.agent/docker/project.env"
+bash "$repo_dir/host/agent" init "$proj" >/dev/null 2>&1
+setup="$proj/.agent/setup"
 
 # 干净 HOME（避免命中本机真实的 ~/.agent-base）
 home="$tests_tmp/home"
 mkdir -p "$home"
 
-resolve_bash() { # <额外 env 赋值...>
-  env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home" "$@" \
-    bash -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' \$1 >/dev/null 2>&1; rc=\$?; printf '%s|%s' \"\$rc\" \"\${AGENT_BASE_HOME:-}\"" _ "${RESOLVE_CLONE:-}"
+run_setup() { # <HOME> [env 赋值...] —— 输出 stdout，返回退出码
+  local h="$1"
+  shift
+  env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$h" "$@" bash "$setup" 2>/dev/null
 }
 
-# ---- 1) 全都没有 → 失败并提示 ----
-out="$(RESOLVE_CLONE="" resolve_bash)"
-assert_eq "1|" "$out" "无 agent-base 且无 URL → 失败"
+# ---- 1) 全都没有、也没有 URL → 失败并提示 ----
+printf 'PROJECT=proj\n' > "$proj/.agent/docker/project.env"
+err="$(env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home" bash "$setup" 2>&1 >/dev/null)"
+rc=$?
+assert_eq 1 "$rc" "无 agent-base 且无 URL → 退出码 1"
+printf '%s\n' "$err" > "$tests_tmp/err.txt"
+assert_grep "找不到 agent-base" "$tests_tmp/err.txt" "无 agent-base 时给出提示"
 
 # ---- 2) $HOME/.agent-base 命中 ----
 make_fake_base "$home/.agent-base"
-out="$(RESOLVE_CLONE="" resolve_bash)"
-assert_eq "0|$home/.agent-base" "$out" "默认路径 ~/.agent-base 命中"
+out="$(run_setup "$home")"
+assert_eq 0 "$?" "有 ~/.agent-base 时退出码 0"
+case "$out" in *"安装就绪"*) pass "setup 报安装就绪" ;; *) fail "setup 报安装就绪" "$out" ;; esac
+case "$out" in
+  *"source \"$home/.agent-base/host/shell\""*) pass "默认路径 ~/.agent-base 命中" ;;
+  *) fail "默认路径 ~/.agent-base 命中" "$out" ;;
+esac
 
-# ---- 3) project.env 里的 AGENT_BASE_HOME 优先于默认路径 ----
+# ---- 3) project.env 的 AGENT_BASE_HOME 优先于默认路径 ----
 alt="$tests_tmp/alt-base"
 make_fake_base "$alt"
 printf 'PROJECT=proj\nAGENT_BASE_HOME=%s\n' "$alt" > "$proj/.agent/docker/project.env"
-out="$(RESOLVE_CLONE="" resolve_bash)"
-assert_eq "0|$alt" "$out" "project.env 的 AGENT_BASE_HOME 生效"
+out="$(run_setup "$home")"
+case "$out" in
+  *"source \"$alt/host/shell\""*) pass "project.env 的 AGENT_BASE_HOME 优先" ;;
+  *) fail "project.env 的 AGENT_BASE_HOME 优先" "$out" ;;
+esac
 
-# ---- 4) 环境变量 AGENT_BASE_HOME 不再参与解析（只认项目特例与默认路径）----
+# ---- 4) 环境变量 AGENT_BASE_HOME 不参与解析 ----
 env_home="$tests_tmp/env-base"
 make_fake_base "$env_home"
 printf 'PROJECT=proj\n' > "$proj/.agent/docker/project.env"
-out="$(env -u AGENT_BASE_URL HOME="$home" AGENT_BASE_HOME="$env_home" \
-  bash -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' >/dev/null 2>&1; printf '%s|%s' \"\$?\" \"\${AGENT_BASE_HOME:-}\"")"
-assert_eq "0|$home/.agent-base" "$out" "环境变量 AGENT_BASE_HOME 被忽略，回退 ~/.agent-base"
+out="$(run_setup "$home" AGENT_BASE_HOME="$env_home")"
+case "$out" in
+  *"source \"$home/.agent-base/host/shell\""*) pass "环境变量 AGENT_BASE_HOME 被忽略，回退 ~/.agent-base" ;;
+  *) fail "环境变量 AGENT_BASE_HOME 被忽略，回退 ~/.agent-base" "$out" ;;
+esac
 
-# ---- 5) 自举 clone（--clone + AGENT_BASE_URL 指向本地 git 仓库）----
-home2="$tests_tmp/home2"
-mkdir -p "$home2"
-remote="$tests_tmp/remote-base"
+# ---- 5) 自举 clone（AGENT_BASE_URL 指向本地 git 仓库）----
 if command -v git >/dev/null 2>&1; then
+  home2="$tests_tmp/home2"
+  mkdir -p "$home2"
+  remote="$tests_tmp/remote-base"
   make_fake_remote_base "$remote"
   printf 'PROJECT=proj\nAGENT_BASE_URL=%s\n' "$remote" > "$proj/.agent/docker/project.env"
-  err="$(env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home2" \
-    bash -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' --clone >/dev/null" 2>&1)"
+  err="$(env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home2" bash "$setup" 2>&1 >"$tests_tmp/setup.out")"
   rc=$?
-  assert_eq 0 "$rc" "自举 clone 成功（rc）"
-  assert_file "$home2/.agent-base/host/agent" "自举 clone 落到 ~/.agent-base"
-  case "$err" in
-    *"正在克隆"*) pass "自举时打印克隆提示" ;;
-    *) fail "自举时打印克隆提示" "$err" ;;
-  esac
+  assert_eq 0 "$rc" "自举 clone 退出码 0"
+  assert_file "$home2/.agent-base/host/agent" "clone 落到 ~/.agent-base"
+  printf '%s\n' "$err" > "$tests_tmp/err.txt"
+  assert_grep "正在克隆" "$tests_tmp/err.txt" "clone 时打印提示"
+  assert_grep "source \"$home2/.agent-base/host/shell\"" "$tests_tmp/setup.out" "clone 后提示 source 对应的 host/shell"
 
-  # 二次调用：已存在，不再 clone
-  err="$(env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home2" \
-    bash -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' --clone >/dev/null" 2>&1)"
-  case "$err" in
-    *"正在克隆"*) fail "已有 agent-base 时不再 clone" "$err" ;;
-    *) pass "已有 agent-base 时不再 clone" ;;
-  esac
+  # 二次运行：已存在，不再 clone
+  err="$(env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home2" bash "$setup" 2>&1 >/dev/null)"
+  printf '%s\n' "$err" > "$tests_tmp/err.txt"
+  assert_not_grep "正在克隆" "$tests_tmp/err.txt" "已有 agent-base 时不再 clone"
 else
   printf '  skip git clone 相关断言（未安装 git）\n'
 fi
 
-# ---- 6) 不带 --clone 时即使有 URL 也不联网 ----
-printf 'PROJECT=proj\nAGENT_BASE_URL=%s\n' "$remote" > "$proj/.agent/docker/project.env"
-home3="$tests_tmp/home3"
-mkdir -p "$home3"
-if env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home3" \
-  bash -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' >/dev/null 2>&1"; then
-  fail "不带 --clone 不应成功" "却返回 0"
-else
-  pass "不带 --clone 时解析失败且不 clone"
-fi
-assert_no_file "$home3/.agent-base" "不带 --clone 时没有产生 clone"
-
-# ---- 7) zsh 下解析同样可用（bootstrap.sh 会被 bash 与 zsh source）----
-if command -v zsh >/dev/null 2>&1; then
-  printf 'PROJECT=proj\nAGENT_BASE_HOME=%s\n' "$alt" > "$proj/.agent/docker/project.env"
-  out="$(env -u AGENT_BASE_HOME -u AGENT_BASE_URL HOME="$home" \
-    zsh -c ". '$proj/.agent/bootstrap.sh'; agent_base_resolve '$proj' >/dev/null 2>&1; printf '%s|%s' \"\$?\" \"\${AGENT_BASE_HOME:-}\"")"
-  assert_eq "0|$alt" "$out" "zsh 下解析 AGENT_BASE_HOME 成功"
-else
-  printf '  skip zsh 断言（未安装 zsh）\n'
-fi
-
-
-# ---- 8) 项目 .agent/up：自举后把命令转交给 agent-base CLI ----
-start_tmp
-proj2="$tests_tmp/proj2"
-bash "$repo_dir/host/agent" init "$proj2" >/dev/null 2>&1
+# ---- 6) 只自举：不调用 agent CLI、不进容器；提示下一步 ----
 fakebase="$tests_tmp/fake-base"
-mkdir -p "$fakebase/host"
+make_fake_base "$fakebase"
 cat > "$fakebase/host/agent" <<'SH'
 #!/usr/bin/env bash
-printf 'cli-args:%s|project:%s|base:%s\n' "$*" "${AGENT_PROJECT_DIR:-}" "${AGENT_BASE_HOME:-}"
+echo "CLI-EXECUTED $*"
+exit 9
 SH
 chmod +x "$fakebase/host/agent"
-out="$(env -u AGENT_BASE_HOME HOME="$home" \
-  bash -c "printf 'PROJECT=proj\\nAGENT_BASE_HOME=%s\\n' '$fakebase' >> '$proj2/.agent/docker/project.env'" && \
-  env -u AGENT_BASE_HOME HOME="$home" bash "$proj2/.agent/up" --build "echo hi" 2>/dev/null)"
+printf 'PROJECT=proj\nAGENT_BASE_HOME=%s\n' "$fakebase" > "$proj/.agent/docker/project.env"
+out="$(run_setup "$home")"
+assert_eq 0 "$?" "setup 退出码 0"
 case "$out" in
-  *"cli-args:up --build echo hi"*) pass ".agent/up 把参数转交给 agent up" ;;
-  *) fail ".agent/up 把参数转交给 agent up" "$out" ;;
+  *"CLI-EXECUTED"*) fail "setup 不应调用 agent CLI / 进容器" "$out" ;;
+  *) pass "setup 不调用 agent CLI（不进容器）" ;;
 esac
 case "$out" in
-  *"project:$proj2"*) pass ".agent/up 传入 AGENT_PROJECT_DIR" ;;
-  *) fail ".agent/up 传入 AGENT_PROJECT_DIR" "$out" ;;
+  *"agent"*"容器管理"*) pass "setup 列出 agent 命令" ;;
+  *) fail "setup 列出 agent 命令" "$out" ;;
 esac
-cleanup_tmp
+case "$out" in
+  *"source"*"host/shell"*) pass "setup 提示 source host/shell" ;;
+  *) fail "setup 提示 source host/shell" "$out" ;;
+esac
+
 finish
