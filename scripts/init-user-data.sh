@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # 初始化用户数据（开发容器）：把容器里的用户数据与模型配置接到卷上。
 #
-#   1) 项目卷 ~/.agent-data/{pi-agent,zsh-history,ssh}：符号链接 ~/.pi/agent、~/.ssh、
+#   1) 项目卷 ~/.pi-box-data/{pi-agent,zsh-history,ssh}：符号链接 ~/.pi/agent、~/.ssh、
 #      ~/.zsh_history。非空真实目录拒绝覆盖（--force 仅限卷侧对应目录为空时移入）；
 #      ~/.ssh 卷侧目录收紧 700（ssh 对权限敏感）。
-#   2) 共享配置目录 ~/.agent-shared（宿主 ~/.agent-shared 挂入）：auth.json / models.json /
+#   2) 共享配置目录 ~/.pi-box-shared（宿主 ~/.pi-box-shared 挂入）：auth.json / models.json /
 #      vision.json 软链进 ~/.pi/agent（模型配置所有项目共用一份）；models-store.json 是 pi
 #      运行时缓存，留在各项目卷本地（不共享，避免宿主 bind 写入/锁问题）。
 #      settings.shared.json 里的模型键合并进项目 settings.json（共享键覆盖同名键，packages
 #      等仍项目独立）；首次共享没有该文件时从项目 settings.json 提取模型键建它。
 #   3) ~/.zshrc：生成/刷新（托管标记），source 同目录 zsh-history.zsh 与 zsh-interactive.zsh。
-#   4) $AGENT_REPO 写入 ~/.pi/agent/trust.json（容器内工作区默认受信任，项目级 .pi/settings.json 生效）。
+#   4) $PI_BOX_REPO 写入 ~/.pi/agent/trust.json（容器内工作区默认受信任，项目级 .pi/settings.json 生效）。
 #
 # 用法：bash init-user-data.sh [--force]
 # 退出码：0 成功；1 有失败/告警（卷未挂载、拒绝覆盖、目标不可写等）。
@@ -19,14 +19,15 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 history_config="$script_dir/zsh-history.zsh"
 interactive_config="$script_dir/zsh-interactive.zsh"
-user_data_dir="${AGENT_USER_DATA_DIR:-$HOME/.agent-data}"
-shared_dir="${AGENT_SHARED_DIR:-$HOME/.agent-shared}"
+user_data_dir="${PI_BOX_USER_DATA_DIR:-$HOME/.pi-box-data}"
+shared_dir="${PI_BOX_SHARED_DIR:-$HOME/.pi-box-shared}"
 pi_agent_dir="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 ssh_dir="$HOME/.ssh"
 zsh_history_file="$HOME/.zsh_history"
 zsh_history_target="$user_data_dir/zsh-history/zsh_history"
 zshrc_file="$HOME/.zshrc"
-marker="agent:init-user-data"
+marker="pi-box:init-user-data"
+legacy_marker="agent:init-user-data"  # 兼容旧容器里已生成的 ~/.zshrc
 force=0
 if [[ "${1:-}" == "--force" ]]; then force=1; fi
 failed=0
@@ -136,9 +137,9 @@ ssh_expected="$user_data_dir/ssh"
 mkdir -p "$(dirname "$ssh_dir")"
 ensure_symlink "$ssh_dir" "$ssh_expected" ssh dir 700 || failed=1
 
-# ---- 6) 共享模型配置（~/.agent-shared，宿主 ~/.agent-shared 挂入）----
+# ---- 6) 共享模型配置（~/.pi-box-shared，宿主 ~/.pi-box-shared 挂入）----
 if [[ ! -d "$shared_dir" ]]; then
-  echo "WARNING: 共享配置目录 $shared_dir 不存在——模型配置不共享（compose 应挂载宿主 ~/.agent-shared）。" >&2
+  echo "WARNING: 共享配置目录 $shared_dir 不存在——模型配置不共享（compose 应挂载宿主 ~/.pi-box-shared）。" >&2
   failed=1
 else
   for f in auth.json models.json vision.json; do
@@ -264,12 +265,12 @@ else
     fi
 
     # 信任容器内工作区（项目级 .pi/settings.json 才生效）
-    if [[ -n "${AGENT_REPO:-}" ]]; then
+    if [[ -n "${PI_BOX_REPO:-}" ]]; then
       trust_file="$pi_expected/trust.json"
       [[ -f "$trust_file" ]] || printf '{}\n' > "$trust_file"
       if jq -e . "$trust_file" >/dev/null 2>&1; then
         tmp="$(mktemp "$pi_expected/.trust.XXXXXX")"
-        if jq --arg repo "$AGENT_REPO" '.[$repo] = true' "$trust_file" > "$tmp" && mv "$tmp" "$trust_file"; then
+        if jq --arg repo "$PI_BOX_REPO" '.[$repo] = true' "$trust_file" > "$tmp" && mv "$tmp" "$trust_file"; then
           :
         else
           rm -f "$tmp"
@@ -288,21 +289,21 @@ else
 fi
 
 # ---- 7) ~/.zshrc：托管标记区分脚本生成与用户手写 ----
-managed() { grep -q "$marker" "$1" 2>/dev/null; }
+managed() { grep -q -e "$marker" -e "$legacy_marker" "$1" 2>/dev/null; }
 if [[ -e "$zshrc_file" ]] && ! managed "$zshrc_file"; then
   echo "WARNING: $zshrc_file 已存在且不受本脚本托管，不覆盖；" >&2
   echo "         如需 history 能力，请手动在其中加一行：source \"$history_config\"" >&2
 elif { [[ ! -e "$zshrc_file" ]] || managed "$zshrc_file"; } && \
      {
-       echo "# $marker —— 由 /opt/agent-base/scripts/init-user-data.sh 生成，勿手改（重跑会覆盖）。"
+       echo "# $marker —— 由 /opt/pi-box/scripts/init-user-data.sh 生成，勿手改（重跑会覆盖）。"
        echo "# 容器全局 zsh 配置：history + 交互（提示符/别名/插件）+ 可选项目级配置。"
        echo "# 单一事实源：$history_config 与 $interactive_config。"
        echo "source \"$history_config\""
        echo "[[ -r \"$interactive_config\" ]] && source \"$interactive_config\""
-       echo '# 项目级容器 zsh 配置（存在才 source）：<项目>/.agent/zshrc 与 <项目>/.agent/completions.zsh'
-       echo 'if [ -n "${AGENT_REPO:-}" ]; then'
-       echo '  if [ -f "$AGENT_REPO/.agent/zshrc" ]; then source "$AGENT_REPO/.agent/zshrc"; fi'
-       echo '  if [ -f "$AGENT_REPO/.agent/completions.zsh" ]; then source "$AGENT_REPO/.agent/completions.zsh"; fi'
+       echo '# 项目级容器 zsh 配置（存在才 source）：<项目>/.pi-box/zshrc 与 <项目>/.pi-box/completions.zsh'
+       echo 'if [ -n "${PI_BOX_REPO:-}" ]; then'
+       echo '  if [ -f "$PI_BOX_REPO/.pi-box/zshrc" ]; then source "$PI_BOX_REPO/.pi-box/zshrc"; fi'
+       echo '  if [ -f "$PI_BOX_REPO/.pi-box/completions.zsh" ]; then source "$PI_BOX_REPO/.pi-box/completions.zsh"; fi'
        echo 'fi'
      } > "$zshrc_file"; then
   :

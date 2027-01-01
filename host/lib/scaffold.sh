@@ -1,8 +1,8 @@
-# 项目脚手架：程序部分（agent-base 维护，每次 init/up 强制覆盖为最新）vs 用户配置（项目自有，已存在不覆盖）。
+# 项目脚手架：程序部分（pi-box 维护，每次 init/up 强制覆盖为最新）vs 用户配置（项目自有，已存在不覆盖）。
 # 前置条件：base_dir 已设置；模板在 $base_dir/templates/project。
 PROGRAM_FILES="
-.agent/README.md
-.agent/setup
+.pi-box/README.md
+.pi-box/setup
 "
 
 scaffold_program() {
@@ -13,7 +13,7 @@ scaffold_program() {
     mkdir -p "$(dirname "$dst")"
     cp "$src" "$dst"
     case "$rel" in
-      .agent/setup) chmod +x "$dst" ;;
+      .pi-box/setup) chmod +x "$dst" ;;
     esac
   done
 }
@@ -23,9 +23,9 @@ scaffold_config() {
   local target="$1" tpl="$base_dir/templates/project" project rel src dst
   project="$(basename "$target")"
   for rel in \
-    .agent/docker/Dockerfile .agent/docker/compose.yaml \
-    .agent/docker/post-create.sh .agent/docker/ready.sh \
-    .agent/docker/pi-plugins.conf; do
+    .pi-box/docker/Dockerfile .pi-box/docker/compose.yaml \
+    .pi-box/docker/post-create.sh .pi-box/docker/ready.sh \
+    .pi-box/docker/pi-plugins.conf; do
     src="$tpl/$rel"
     dst="$target/$rel"
     if [ -e "$dst" ]; then
@@ -35,16 +35,16 @@ scaffold_config() {
     mkdir -p "$(dirname "$dst")"
     cp "$src" "$dst"
     case "$rel" in
-      .agent/docker/post-create.sh|.agent/docker/ready.sh) chmod +x "$dst" ;;
+      .pi-box/docker/post-create.sh|.pi-box/docker/ready.sh) chmod +x "$dst" ;;
     esac
   done
 
   # project.env：不存在才生成（含 PROJECT 替换）；已存在保留项目参数。
-  dst="$target/.agent/docker/project.env"
+  dst="$target/.pi-box/docker/project.env"
   if [ -e "$dst" ]; then
     echo "WARNING: $dst 已存在，跳过。" >&2
   else
     mkdir -p "$(dirname "$dst")"
-    sed "s/__PROJECT__/$project/g" "$tpl/.agent/docker/project.env" > "$dst"
+    sed "s/__PROJECT__/$project/g" "$tpl/.pi-box/docker/project.env" > "$dst"
   fi
 }

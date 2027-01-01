@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 确保共享工具卷（~/.local）里的 pi / herdr 与 versions.env 的目标版本一致。
-# 调用方：容器入口首次启动、宿主 agent up（检查不匹配时安装）、agent update-tools。
+# 调用方：容器入口首次启动、宿主 pibox up（检查不匹配时安装）、pibox update-tools。
 #
 # 用法：
 #   ensure-tools.sh --check   只检查：版本一致 exit 0，否则 exit 1（不安装、不打印）
@@ -47,7 +47,7 @@ export PATH="$HOME/.local/bin:$PATH"
 mkdir -p "$HOME/.local/bin"
 
 # 多个容器共享工具卷：用文件锁串行化安装
-exec 9>"$HOME/.local/.agent-tools.lock"
+exec 9>"$HOME/.local/.pi-box-tools.lock"
 if command -v flock >/dev/null 2>&1; then
   flock 9 2>/dev/null || true
 fi

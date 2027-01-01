@@ -15,7 +15,7 @@ start_suite() {
 
 # 建立本测试的临时沙箱目录，路径写入全局 $tests_tmp
 start_tmp() {
-  tests_tmp="$(mktemp -d "${TMPDIR:-/tmp}/agent-base-test.XXXXXX")"
+  tests_tmp="$(mktemp -d "${TMPDIR:-/tmp}/pi-box-test.XXXXXX")"
 }
 
 cleanup_tmp() {
@@ -131,7 +131,7 @@ case "$1" in
   image)
     if [ "${2:-}" = "inspect" ] && [ "${3:-}" = "-f" ]; then
       case "${4:-}" in
-        *agent-base.rev*) printf '%s\n' "${FAKE_BASE_REV_LABEL:-}"; exit 0 ;;
+        *pi-box.rev*) printf '%s\n' "${FAKE_BASE_REV_LABEL:-}"; exit 0 ;;
         *Id*) printf 'img-%s\n' "${5:-x}"; exit 0 ;;
       esac
     fi
@@ -153,20 +153,20 @@ SHIM
   chmod +x "$dir/docker"
 }
 
-# 造一个 git 仓库充当远端 agent-base（只需 host/agent 存在即可被认作有效）
+# 造一个 git 仓库充当远端 pi-box（只需 host/pibox 存在即可被认作有效）
 make_fake_remote_base() { # <目录>
   local dir="$1"
   mkdir -p "$dir/host"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/host/agent"
-  chmod +x "$dir/host/agent"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/host/pibox"
+  chmod +x "$dir/host/pibox"
   git -C "$dir" init -q
   git -C "$dir" -c user.email=t@t -c user.name=t add -A
   git -C "$dir" -c user.email=t@t -c user.name=t commit -qm init
 }
 
-# 造一个假 agent-base（只满足 agent_base_ok：有 host/agent）
+# 造一个假 pi-box（只满足 pibox_ok：有 host/pibox）
 make_fake_base() { # <目录>
   mkdir -p "$1/host"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$1/host/agent"
-  chmod +x "$1/host/agent"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$1/host/pibox"
+  chmod +x "$1/host/pibox"
 }

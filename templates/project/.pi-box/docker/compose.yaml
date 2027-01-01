@@ -1,6 +1,6 @@
-# 项目开发容器（agent-base 上层项目）。由 agent CLI（agent-base 宿主 CLI）统一管理，
-# 项目自有配置（agent init 不覆盖，可自由修改）。
-# 变量由 CLI 导出：PROJECT / BASE_IMAGE / AGENT_BASE_HOME / HOME。
+# 项目开发容器（pi-box 上层项目）。由 pibox CLI（pi-box 宿主 CLI）统一管理，
+# 项目自有配置（pibox init 不覆盖，可自由修改）。
+# 变量由 CLI 导出：PROJECT / BASE_IMAGE / PI_BOX_HOME / HOME。
 services:
   dev:
     image: ${PROJECT}-dev:latest
@@ -13,18 +13,18 @@ services:
     volumes:
       - ../..:/workspaces/${PROJECT}
       # 项目卷（pi 会话/插件/ssh/history 的状态）
-      - user_data:/home/pi/.agent-data
-      # 全局共享模型配置（宿主 ~/.agent-shared；所有项目共用 auth/models/默认模型）
-      - ${HOME}/.agent-shared:/home/pi/.agent-shared
+      - user_data:/home/pi/.pi-box-data
+      # 全局共享模型配置（宿主 ~/.pi-box-shared；所有项目共用 auth/models/默认模型）
+      - ${HOME}/.pi-box-shared:/home/pi/.pi-box-shared
       # 全局共享工具卷（pi / herdr 二进制）
       - tools:/home/pi/.local
-      # agent-base 仓库只读挂载（容器侧通用脚本与 versions.env）
-      - ${AGENT_BASE_HOME}:/opt/agent-base:ro
+      # pi-box 仓库只读挂载（容器侧通用脚本与 versions.env）
+      - ${PI_BOX_HOME}:/opt/pi-box:ro
       # 提交者身份沿用宿主；宿主没有 ~/.gitconfig 时删掉这行
       - ${HOME}/.gitconfig:/home/pi/.gitconfig:ro
     environment:
-      AGENT_PROJECT: ${PROJECT}
-      AGENT_REPO: /workspaces/${PROJECT}
+      PI_BOX_PROJECT: ${PROJECT}
+      PI_BOX_REPO: /workspaces/${PROJECT}
       HOST_ALIAS: host.docker.internal
       OMLX_BASE_URL: ${OMLX_BASE_URL:-http://host.docker.internal:8000/v1}
       TZ: ${TZ:-Asia/Shanghai}
@@ -33,11 +33,11 @@ services:
     init: true
     user: pi
     working_dir: /workspaces/${PROJECT}
-    command: ["/bin/bash", "/opt/agent-base/scripts/entrypoint.sh"]
+    command: ["/bin/bash", "/opt/pi-box/scripts/entrypoint.sh"]
     restart: unless-stopped
 
 volumes:
   user_data:
     name: ${PROJECT}-user-data
   tools:
-    name: agent-tools
+    name: pi-box-tools

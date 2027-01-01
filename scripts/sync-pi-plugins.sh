@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 按清单同步 Pi 插件：装「清单里有、当前没装」的，删「当前装了、清单没有」的。
 #
-# 清单 = 基础清单（/opt/agent-base/scripts/pi-plugins.conf）+ 项目可选清单
-# （$AGENT_REPO/.agent/docker/pi-plugins.conf），取并集、保序去重。
+# 清单 = 基础清单（/opt/pi-box/scripts/pi-plugins.conf）+ 项目可选清单
+# （$PI_BOX_REPO/.pi-box/docker/pi-plugins.conf），取并集、保序去重。
 # 当前已装状态：~/.pi/agent/settings.json 的 packages 字段（缺失/解析失败按空处理并告警）。
 # 由通用 post-create.sh 调用（失败只告警，不拦截容器创建）。
 # 退出码：0 = 全部成功（含无事可做）；1 = 有安装/移除失败。
@@ -27,7 +27,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 lists=("$base_list")
-project_list="${AGENT_REPO:+$AGENT_REPO/.agent/docker/pi-plugins.conf}"
+project_list="${PI_BOX_REPO:+$PI_BOX_REPO/.pi-box/docker/pi-plugins.conf}"
 if [[ -n "${project_list:-}" && -f "$project_list" ]]; then
     lists+=("$project_list")
 fi

@@ -1,4 +1,4 @@
-# agent-base：开发容器的 zsh history 配置（单一事实源）
+# pi-box：开发容器的 zsh history 配置（单一事实源）
 #
 # 只服务开发容器：容器的 ~/.zshrc（由同目录 init-user-data.sh 生成）source 本文件。
 #
@@ -11,7 +11,7 @@
 #     每条命令立即追加 + share_history（每次提示符前从文件重载），多 shell 下检索才实时。
 #
 # 持久化：
-#   ~/.zsh_history 是指向项目卷内 ~/.agent-data/zsh-history/zsh_history 的符号链接
+#   ~/.zsh_history 是指向项目卷内 ~/.pi-box-data/zsh-history/zsh_history 的符号链接
 #   （由同目录 init-user-data.sh 建立），容器重建历史不丢。
 
 # 调用方已设置 HISTFILE 时尊重之；否则用共享约定路径
@@ -21,10 +21,10 @@
 # 不静默丢历史——回退容器本地路径并显式告警
 # （AGENTS.md：静默失败是最贵的错误）。注意 -f/-w 会跟随符号链接，持久化链接不受影响。
 if [[ -e "$HISTFILE" && ( ! -f "$HISTFILE" || ! -w "$HISTFILE" ) ]]; then
-    _agent_hist_bad="$HISTFILE"
+    _pibox_hist_bad="$HISTFILE"
     HISTFILE="$HOME/.zsh_history.local"
-    print -u2 "WARNING: history 文件 $_agent_hist_bad 不是可写普通文件，回退本地 $HISTFILE（该回退文件同样不持久，请检查卷挂载/符号链接）"
-    unset _agent_hist_bad
+    print -u2 "WARNING: history 文件 $_pibox_hist_bad 不是可写普通文件，回退本地 $HISTFILE（该回退文件同样不持久，请检查卷挂载/符号链接）"
+    unset _pibox_hist_bad
 fi
 
 # 数值与 oh-my-zsh lib/history.zsh 的口径一致，两边表现相同

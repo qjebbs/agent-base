@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 确保 herdr 会话里有一个 pi agent（没有就在 pane 里起一个）。幂等，可在容器内随时跑。
-# 供两处调用：容器入口 entrypoint.sh；宿主 herdr 命令（经 agent up 在容器内执行）。
+# 供两处调用：容器入口 entrypoint.sh；宿主 herdr 命令（经 pibox up 在容器内执行）。
 set -euo pipefail
 
-REPO="${AGENT_REPO:?AGENT_REPO 未设置}"
-PROJECT="${AGENT_PROJECT:-$(basename "$REPO")}"
+REPO="${PI_BOX_REPO:?PI_BOX_REPO 未设置}"
+PROJECT="${PI_BOX_PROJECT:-$(basename "$REPO")}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/lib/herdr.sh"

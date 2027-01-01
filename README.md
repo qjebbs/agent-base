@@ -1,83 +1,126 @@
-# agent-base
+# pi-box
 
-**开发容器基底：Node 基础镜像 + 常用 CLI 的共享基座，项目在它之上 `FROM` 叠加并复用同一套宿主入口与容器运行时。**
+**快速为开发项目配置隔离的 pi 开发容器。**
 
-## 用法
+一条命令给项目配好一个跑着 pi（AI 编码 agent）的开发容器，隔离在项目自己的容器与卷里：
 
-**宿主一次性准备**
-- 把本仓库 clone 到 `~/.agent-base`（默认位置；放别处时在项目 `.agent/docker/project.env` 里用 `AGENT_BASE_HOME` 覆盖）。
-- 在宿主 `~/.zshrc` 加一行 `source ~/.agent-base/host/shell` → 得到 `agent` / `zsh` / `pi` / `herdr`（按当前目录向上找项目，多项目通用）。
-- 宿主存在 `~/.gitconfig`（只读挂入容器，沿用提交者身份）。
+- **不绑定 VS Code dev container**：不需要 `devcontainer.json`，不依赖 VS Code / Docker 扩展；只用 docker compose + 一个宿主 CLI。
+- **省内存**：常驻的只有 herdr server 与共享工具；pi 是懒启动的（不干活时不占着进程），工具二进制跨项目共享一卷（`pi-box-tools`）而不是每个容器装一份。
+- **编辑器无关**：VS Code / Cursor / Zed / Neovim / 纯终端都行——有个 zsh + docker 的终端就够。
+- **AI 帮你配环境**：初始化后进 pi 环境，让它读仓库、按项目语言依赖写 `.pi-box/docker/Dockerfile`。
+- **按项目隔离**：每个项目一个容器 + 一个项目卷（`<PROJECT>-user-data`：pi 会话/插件/ssh/history），互不干扰；模型配置（`~/.pi-box-shared`）与工具卷跨项目共享。
 
-**新项目接入**
-- 在项目根跑 `agent init` → 生成 `.agent/` 脚手架，分两类：**程序部分**（agent-base 维护，强制升级）、**用户配置**（项目自有，不覆盖）。详见 `.agent/README.md`。
-- 改 `.agent/docker/project.env` → 填 `PROJECT`（决定容器名 `<PROJECT>-pi`、卷名、容器内路径 `/workspaces/<PROJECT>`）与 `AGENT_BASE_URL`（默认已是 `https://github.com/qjebbs/agent-base.git`）；语言卷在 `.agent/docker/compose.yaml` 里声明，由 compose 按项目隔离创建。
-- 改 `.agent/docker/Dockerfile` → 在 `FROM agent-base` 之上装本项目语言工具链；装系统包时切 `USER root`，装完切回 `USER pi`。
-- 改 `.agent/docker/post-create.sh` → 同步语言依赖（失败不写完成标记）；改 `.agent/docker/ready.sh` → 写就绪判据。
-- 跑 `agent up --build && agent zsh` → 构建 base（缺失/变更时）与项目镜像并启动容器并进入。
-- `.agent/` **应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。
-  （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
+## 快速开始（新项目）
 
-**脚手架两类文件（升级策略）**
-- **程序部分**（agent-base 维护，勿改）：`.agent/setup`（一次性自举：备好 agent-base 后打印下一步，不进容器；内含定位/克隆逻辑）、`.agent/README.md`。
-  `agent init` **和** `agent up`/`agent zsh` 都会将其强制覆盖为当前 agent-base 的最新版——所以升级 agent-base（`git -C ~/.agent-base pull`）后再跑一次 `agent zsh`，程序部分自动换代。
-- **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`。已存在就保留，仅缺失时生成模板。
+1. **一次性装 pi-box**（只需做一次）
 
-**新同事上手**
-- clone 项目仓库 → 跑 `.agent/setup`：备好 agent-base（缺失时按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`）并报成功，不启动容器；按提示在 `~/.zshrc` 里 `source ~/.agent-base/host/shell`（一次性），之后在项目里用 `agent zsh` / `agent up`（或 `pi` / `herdr`）。
+   ```sh
+   git clone https://github.com/qjebbs/pi-box.git ~/.pi-box
+   # ~/.zshrc 里加一行（之后得到 pibox / zsh / pi / herdr 命令）
+   echo 'source ~/.pi-box/host/shell' >> ~/.zshrc && exec zsh
+   ```
 
-**项目内入口**
-- `agent up` → 只确保容器就绪（镜像/容器/初始化/共享工具），**不进入**；给脚本/CI 用。
-- `agent zsh` → 确保就绪后进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
-- `agent zsh <命令>` → 在容器里执行一条命令后退出（如 `agent zsh make check`）。
-- `agent up --build && agent zsh` → 重建 base（已变更时）与项目镜像、重建容器后进入（`zsh` 不接受 `--build`/`--init` 旗标）。
-- `agent up --init && agent zsh` → 强制重跑初始化（`post-create.sh`）后进入。
-- `agent down` → 停止并删除容器（命名卷保留）。
-- `agent update-tools` → 只更新共享工具卷里的 pi / herdr。
+2. **在项目根初始化**
 
-**容器 shell 配置**
-- 容器内 `~/.zshrc` 由 `scripts/init-user-data.sh` 生成：history（`zsh-history.zsh`）+ 交互（`zsh-interactive.zsh`：提示符/别名/插件）+ 可选的项目级配置（存在才 source：`<项目>/.agent/zshrc`、`<项目>/.agent/completions.zsh`）。
-- 不覆写 shell 的启动配置目录：宿主终端天然读用户自己的 `~/.zshrc`（项目不提供宿主级 shell 配置），容器终端读容器 `~/.zshrc`；宿主命令用你 `~/.zshrc` 里 source 的 `host/shell` 得到 `agent`/`zsh`/`pi`/`herdr` 函数。
+   ```sh
+   cd <你的项目>
+   pibox init
+   ```
+   会生成 `.pi-box/` 脚手架（`setup`、`docker/{Dockerfile,compose.yaml,project.env,...}`），随项目仓库提交。
 
-**工具升级（不重建镜像）**
-- 改 `versions.env` 的 `PI_VERSION` / `HERDR_VERSION` → 任一项目跑一次 `agent up`（自动把新版装进共享工具卷），或在项目里跑 `agent update-tools`。
-- 已经运行的 pi 进程退出重进即换新版；新起的进程立即用新版。
+3. **进 pi 环境，让 AI 帮你写 Dockerfile**
 
-**共享模型配置**
-- 宿主 `~/.agent-shared/` 挂进每个容器 → `auth.json`、`models.json`、`vision.json` 在容器内软链到共享目录，所有项目共用一份（`pi auth login` 改一次全项目生效）。
-- 默认模型等共享偏好放 `~/.agent-shared/settings.shared.json`（模型键合并进各项目 `settings.json`）。
-- 每项目独立的会话、插件、trust、history、ssh 在项目卷 `<PROJECT>-user-data` 与 `.agent-data`；pi/herdr 二进制在共享卷 `agent-tools`（容器内 `/home/pi/.local`）。
+   ```sh
+   pibox zsh          # 进容器 zsh；里面就是 pi 环境（也可以直接 `pi` 开 pi 会话）
+   ```
+   在 pi 里让 AI 读仓库、按项目技术栈改 `.pi-box/docker/Dockerfile`（语言版本、系统包、依赖安装等），例如：
+
+   > 看下这个仓库，帮我把 `.pi-box/docker/Dockerfile` 补成本项目该有的开发环境（语言/版本/系统包），并写好 `.pi-box/docker/post-create.sh` 的依赖同步；改完告诉我怎么重建。
+
+4. **重建并进入**
+
+   ```sh
+   pibox up --build && pibox zsh
+   ```
+
+之后日常就是 `pibox zsh`（进容器）、`pi`（开 pi 会话）、`herdr`（attach herdr）；环境没变时不会重建容器。
+
+> 新同事：clone 项目后先跑 `.pi-box/setup`（本机没有 pi-box 时按 `PI_BOX_URL` 自动 clone 到 `~/.pi-box`），
+> 再按提示在 `~/.zshrc` 里 `source ~/.pi-box/host/shell`（一次性），之后用 `pibox zsh`。
+
+## 命令
+
+```sh
+pibox init [目录]                      生成项目脚手架（.pi-box/）
+pibox up [--build|--init]              只确保容器就绪（镜像/容器/初始化/共享工具），不进入；脚本/CI 用
+pibox zsh [命令...]                    确保就绪后进容器：默认交互 zsh，给命令则 zsh -lc
+pibox up --build && pibox zsh          重建 base（变更时）/项目镜像后进入
+pibox down                             停止并删除容器（命名卷保留）
+pibox update-tools                     按 versions.env 更新共享工具卷里的 pi / herdr
+```
+
+`pibox zsh` 不接受 `--build`/`--init` 旗标——要重建或重跑初始化请显式 `pibox up --build && pibox zsh`。
+
+宿主 shell 函数（`source ~/.pi-box/host/shell` 后可用）：
+
+- `pibox ...` → 上面的 CLI（按当前目录向上找项目根）
+- `zsh` → 等价 `pibox zsh`（进容器 zsh）
+- `pi [参数...]` → 在容器里开 pi（`pibox zsh pi ...`）
+- `herdr` → 准备 herdr pane 里的 pi 后 attach
+
+## 项目内的 `.pi-box/`
+
+| 类别 | 文件 | 升级策略 |
+|---|---|---|
+| **程序部分**（pi-box 维护，勿改） | `.pi-box/setup` `README.md` | **强制升级**：`pibox init` / `pibox up` / `pibox zsh` 每次覆盖为 pi-box 当前版本 |
+| **用户配置**（项目自有，随便改） | `.pi-box/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}` | **不覆盖**：已存在保留，仅缺失时生成模板 |
+
+- `.pi-box/setup`：一次性自举入口（备好 `~/.pi-box`、打印下一步；不启动容器）。
+- `.pi-box/docker/Dockerfile`：`FROM ${BASE_IMAGE}`（pi-box 基础镜像）之上加本项目语言工具链。
+- `.pi-box/docker/project.env`：`PROJECT`（容器名 `<PROJECT>-pi`、项目卷 `<PROJECT>-user-data`）、`PI_BOX_URL`、`PI_BOX_HOME` 等。
+- `.pi-box/docker/post-create.sh` / `ready.sh`：容器初始化钩子 / 就绪判据。
+- `.pi-box/docker/pi-plugins.conf`：本项目自选的 pi 插件（与 pi-box 的基础清单取并集）。
+- 可选（自建）：`.pi-box/zshrc`（容器内 zsh 会 source 它）、`.pi-box/completions.zsh`（项目补全）。
+
+## 它是怎么跑的
+
+- **宿主**：`~/.zshrc` 里 `source ~/.pi-box/host/shell` → 得到 `pibox` / `zsh` / `pi` / `herdr`；`pibox init` 给项目落 `.pi-box/` 脚手架；`pibox up`/`pibox zsh` 用 docker compose 起容器（镜像构建链：`pi-box:1` 基础镜像 → `<PROJECT>-dev:latest` 项目镜像，base 的 Dockerfile 变了才重建）。
+- **卷**：项目卷 `<PROJECT>-user-data`（pi 会话/插件/ssh/history，按项目隔离）；共享工具卷 `pi-box-tools`（pi / herdr 二进制）；宿主 `~/.pi-box-shared`（auth/models 等模型配置，所有项目共用）。
+- **容器入口**（`scripts/entrypoint.sh`，容器主进程）：确保共享工具 → 起 herdr server → 看护循环（herdr 挂了重启；工具装不上周期重试；永不退出）。pi 懒启动：需要时（`herdr` attach 前、`pi` 命令）才在 herdr pane 里起 pi。
+- **shell 配置**：容器内 `~/.zshrc` 由 `scripts/init-user-data.sh` 生成（history + 提示符/别名/插件 + 可选项目 `.pi-box/zshrc` / `.pi-box/completions.zsh`），不使用 `ZDOTDIR`；宿主终端用你自己的 `~/.zshrc`。
+- **插件**：基础清单在 `scripts/pi-plugins.conf`（所有项目共用：pi-zh-cn / pi-omlx / pi-context-view），其它由项目 `.pi-box/docker/pi-plugins.conf` 自选；容器初始化时同步（装了但不在清单里的会移除）。
+- **工具升级**：改 `versions.env` 的 `PI_VERSION` / `HERDR_VERSION` → 任一项目跑一次 `pibox up`（或 `pibox update-tools`）即更新共享工具卷，不用重建镜像。
 
 ## 目录内容
 
-- `image/Dockerfile` → base 镜像（Node + 系统 CLI + 用户 `pi` + zsh），只在基础系统变更时重建。
-- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/agent-base/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`；`scripts/lib/common.sh` 是宿主与容器共用的函数库（`sha256_of` 等），`scripts/lib/herdr.sh` 是 herdr server 检测/拉起的容器侧公共函数（entrypoint 与 ensure-pi 共用）。
-- `host/agent` → 宿主 CLI 薄分发器；逻辑在 `host/lib/`：`common.sh`（公共函数）、`config.sh`（项目配置/前置检查/compose 定位）、`image.sh`（base 镜像构建链）、`container.sh`（exec/工具升级/就绪检查/herdr/进容器）、`scaffold.sh`（程序部分与用户配置脚手架）、`commands.sh`（`init`/`up`/`down`/`update-tools` 实现）。
-- `host/shell` → 宿主 shell 函数（`agent` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
-- `templates/project/` → `agent init` 复制的项目脚手架。
-- `scripts/pi-plugins.conf` → Pi 插件**基础清单**（所有项目共用：pi-zh-cn / pi-omlx / pi-context-view）；其它插件由各项目在 `.agent/docker/pi-plugins.conf` 里自选。
+- `image/Dockerfile` → 基础镜像 `pi-box:1`（Node + 系统 CLI + 用户 `pi` + zsh），只在基础系统变更时重建。
+- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/pi-box/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`；`scripts/lib/common.sh`（宿主与容器共用，`sha256_of` 等）、`scripts/lib/herdr.sh`（herdr server 检测/拉起）。
+- `host/pibox` → 宿主 CLI 薄分发器；逻辑在 `host/lib/`：`common.sh`（公共函数）、`config.sh`（项目配置/前置检查/compose 定位）、`image.sh`（base 镜像构建链）、`container.sh`（exec/工具升级/就绪检查/herdr/进容器）、`scaffold.sh`（程序部分与用户配置脚手架）、`commands.sh`（`init`/`up`/`zsh`/`down`/`update-tools` 实现）。
+- `host/shell` → 宿主 shell 函数（`pibox` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
+- `templates/project/` → `pibox init` 复制的项目脚手架。
+- `scripts/pi-plugins.conf` → Pi 插件基础清单。
 - `versions.env` → 共享工具卷里 pi / herdr 的目标版本。
+- `tests/` → 测试套件（见下）。
 
 ## 支持范围
 
 | 维度 | 支持 | 不支持 |
 |---|---|---|
-| 宿主系统 | Linux、macOS（Intel / Apple Silicon） | Windows（含 WSL 外的原生环境） |
-| 宿主 shell | zsh / bash（`~/.zshrc` 或 `~/.bashrc` 里 `source ~/.agent-base/host/shell`） | fish 等（需自行适配） |
+| 宿主系统 | Linux、macOS（Intel / Apple Silicon） | Windows |
+| 宿主 shell | zsh / bash（在 `~/.zshrc` 或 `~/.bashrc` 里 `source ~/.pi-box/host/shell`） | fish 等（需自行适配） |
 | 容器内 | Debian + bash 5 + zsh | — |
 
-- 宿主依赖：`docker`（含 `docker compose` 或 `docker-compose`）、`git`、`shasum` 或 `sha256sum`（必有其一）。容器内依赖 `jq` / `curl` / `npm`（base 镜像已包含）。
-- 宿主脚本用 bash（兼容 macOS 自带 bash 3.2：不用 `declare -A`/`mapfile`/`${v,,}` 等 4+ 特性）。
+- 宿主依赖：`docker`（含 `docker compose` 或 `docker-compose`）、`git`、`shasum` 或 `sha256sum`（必有其一）。容器内依赖 `jq` / `curl` / `npm`（基础镜像已包含）。
 
 ## 测试
 
 - 跑全部：`bash tests/run.sh`；按文件名子串过滤：`bash tests/run.sh cli`。
 - 用例：
-  - `test-cli.sh`：`agent init` 脚手架、程序部分强制刷新 / 用户配置保留
-  - `test-host-shell.sh`：项目根识别（`project.env` / `.agent/setup`）、bash + zsh、`agent` 函数
-  - `test-bootstrap.sh`：`.agent/setup` 的 agent-base 定位优先级、自举 clone（本地 git 仓库模拟远端）、只自举不进容器
+  - `test-cli.sh`：`pibox init` 脚手架、程序部分强制刷新 / 用户配置保留
+  - `test-host-shell.sh`：项目根识别（`.pi-box/setup` / `.pi-box/docker/project.env`）、bash + zsh、`pibox` 函数
+  - `test-bootstrap.sh`：`.pi-box/setup` 的定位优先级、自举 clone（本地 git 仓库模拟远端）、只自举不进容器
   - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 增删语义、`init-user-data` 链接/`--force` 迁移、容器 `~/.zshrc` source 项目级配置
-  - `test-host-lifecycle.sh`：假 docker 验证 `up` / `down` / `update-tools` 调用编排与缓存判断
+  - `test-host-lifecycle.sh`：假 docker 验证 `up` / `zsh` / `down` / `update-tools` 调用编排与缓存判断
   - `test-entrypoint.sh`：入口看护循环（保活 herdr、pi 懒启动不自动开、工具安装失败重试且不退出容器）
 - 设计：纯 bash（兼容 macOS 自带 bash 3.2）；每个用例用 `mktemp` 沙箱 + 假 HOME / 假 docker / 假 pi，不碰真实环境和 docker；缺 `git` / `jq` / `zsh` 时相关断言自动跳过（退出码 77）。
 
@@ -88,3 +131,11 @@
 - 升级 pi/herdr 后，正在运行的 pi 进程退出重进即可；herdr server 由容器入口看护，退出后会被自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
 - 宿主没有 `~/.gitconfig` 时删掉 compose.yaml 里对应的那行只读挂载。
+- **从旧版（原名 `agent-base` / `.agent/` 等）迁移**：
+  1. 宿主仓库：`git clone https://github.com/qjebbs/pi-box.git ~/.pi-box`（旧的 `~/.agent-base` 可删）；
+     `~/.zshrc` 里改为 `source ~/.pi-box/host/shell`。
+  2. 宿主共享目录：`mv ~/.agent-shared ~/.pi-box-shared`（不迁就会新建空目录，需重新登录 pi）。
+  3. 项目内：`git mv .agent .pi-box`（或删掉 `.agent/` 后重跑 `pibox init`，再按旧内容改 `Dockerfile` 等）。
+  4. 共享工具卷改名 `pi-box-tools`：首次会重新下载安装 pi/herdr（旧 `agent-tools` 可 `docker volume rm agent-tools`）。
+  5. 项目数据卷（`<PROJECT>-user-data`）与目录结构未变，会话/插件/ssh/history 保留。
+  6. 环境变量/标记：`AGENT_*` → `PI_BOX_*`；`~/.agent-init-done` → `~/.pi-box-init-done`（容器内重新生成）。

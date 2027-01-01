@@ -12,13 +12,13 @@ ensure_base_image() {
   want="$(base_rev)"
   have=""
   if docker image inspect "$BASE_IMAGE" >/dev/null 2>&1; then
-    have="$(docker image inspect -f '{{index .Config.Labels "agent-base.rev"}}' "$BASE_IMAGE" 2>/dev/null || true)"
+    have="$(docker image inspect -f '{{index .Config.Labels "pi-box.rev"}}' "$BASE_IMAGE" 2>/dev/null || true)"
   fi
   if [ "$have" = "$want" ]; then
     return 0
   fi
   old_id="$(docker image inspect -f '{{.Id}}' "$BASE_IMAGE" 2>/dev/null || true)"
-  docker build -t "$BASE_IMAGE" --label "agent-base.rev=$want" \
+  docker build -t "$BASE_IMAGE" --label "pi-box.rev=$want" \
     -f "$base_dir/image/Dockerfile" "$base_dir/image"
   new_id="$(docker image inspect -f '{{.Id}}' "$BASE_IMAGE")"
   if [ "$old_id" != "$new_id" ]; then

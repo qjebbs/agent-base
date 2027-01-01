@@ -1,5 +1,5 @@
 # 宿主侧公共函数：错误/告警输出兜底 + 共享库（sha256_of 等）。
-# 前置条件：调用方已设置 base_dir（agent-base 仓库根）。
+# 前置条件：调用方已设置 base_dir（pi-box 仓库根）。
 
 . "$base_dir/scripts/lib/common.sh"
 

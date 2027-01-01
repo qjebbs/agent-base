@@ -1,4 +1,4 @@
-# agent-base：开发容器的 zsh 交互配置（提示符 / 别名 / 插件）
+# pi-box：开发容器的 zsh 交互配置（提示符 / 别名 / 插件）
 #
 # 只服务开发容器：容器的 ~/.zshrc（由同目录 init-user-data.sh 生成）source 本文件。
 # 与 zsh-history.zsh 分工：history 归那份，交互体验归本文件。

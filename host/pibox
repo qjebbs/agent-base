@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# agent —— agent-base 宿主 CLI（薄分发器）：逻辑在 host/lib/*.sh。
-# 平时由 agent 函数（host/shell）调用（项目目录经 AGENT_PROJECT_DIR 传入）。
+# pibox —— pi-box 宿主 CLI（薄分发器）：逻辑在 host/lib/*.sh。
+# 平时由 pibox 函数（host/shell）调用（项目目录经 PI_BOX_PROJECT_DIR 传入）。
 #
 # 子命令：
-#   init [目录]                                给新项目生成 .agent/ 脚手架
+#   init [目录]                                给新项目生成 .pi-box/ 脚手架
 #   up [--build|--rebuild] [--init]            只确保容器就绪（镜像/容器/初始化/工具），不进入容器
 #   zsh [命令...]                              确保就绪后进容器：默认交互 zsh，给命令则 zsh -lc
 #   down                                       停止并删除容器（卷保留）
@@ -12,12 +12,12 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 base_dir="$(cd "$here/.." && pwd)"
-export AGENT_BASE_HOME="$base_dir"
+export PI_BOX_HOME="$base_dir"
 
 usage() {
   cat <<'USAGE'
-用法：agent <子命令>
-  init [目录]                                生成项目脚手架（.agent/）
+用法：pibox <子命令>
+  init [目录]                                生成项目脚手架（.pi-box/）
   up [--build|--rebuild] [--init]            确保容器就绪（镜像/容器/初始化/工具），不进入
   down                                       停止并删除容器（卷保留）
   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
@@ -42,5 +42,5 @@ case "$cmd" in
   down)         cmd_down ;;
   update-tools) cmd_update_tools ;;
   ""|-h|--help) usage; exit 0 ;;
-  *)            die "未知子命令：$cmd（agent --help 看用法）" ;;
+  *)            die "未知子命令：$cmd（pibox --help 看用法）" ;;
 esac

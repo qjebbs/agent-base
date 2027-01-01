@@ -2,7 +2,7 @@
 # 前置条件：load_project_config / resolve_compose 已执行（CONTAINER / REPO / PROJECT / COMPOSE 就绪）。
 
 init_docker_exec() {
-  DOCKER_EXEC=(docker exec -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT")
+  DOCKER_EXEC=(docker exec -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT")
 }
 
 container_running() {
@@ -11,10 +11,10 @@ container_running() {
 
 # 共享工具卷里的 pi / herdr 版本跟随 versions.env：不一致时才安装（不重建镜像）
 ensure_tools_in_container() {
-  if "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/ensure-tools.sh --check >/dev/null 2>&1; then
+  if "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/pi-box/scripts/ensure-tools.sh --check >/dev/null 2>&1; then
     return 0
   fi
-  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/ensure-tools.sh
+  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/pi-box/scripts/ensure-tools.sh
 }
 
 # 就绪检查（实测：pi 数据链接 + 初始化完成标记 + 项目 ready.sh）；不齐就重跑通用初始化
@@ -22,14 +22,14 @@ ensure_initialized() {
   local force_init="$1"
   if [ "$force_init" -eq 0 ] && \
      "${DOCKER_EXEC[@]}" "$CONTAINER" sh -c '
-       [ -L "$HOME/.pi/agent" ] && [ -f "$HOME/.agent-init-done" ] || exit 1
-       if [ -f "$AGENT_REPO/.agent/docker/ready.sh" ]; then
-         cd "$AGENT_REPO" && bash .agent/docker/ready.sh
+       [ -L "$HOME/.pi/agent" ] && [ -f "$HOME/.pi-box-init-done" ] || exit 1
+       if [ -f "$PI_BOX_REPO/.pi-box/docker/ready.sh" ]; then
+         cd "$PI_BOX_REPO" && bash .pi-box/docker/ready.sh
        fi
      ' 2>/dev/null; then
     return 0
   fi
-  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/post-create.sh
+  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/pi-box/scripts/post-create.sh
 }
 
 # 等 herdr server 就绪（最多 15s，超时只告警不失败）
@@ -50,10 +50,10 @@ wait_herdr_ready() {
 # 进容器：有参数时执行一条 zsh -lc 命令，否则进交互 zsh
 exec_container() {
   if [ "$#" -gt 0 ]; then
-    exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" \
+    exec docker exec -it -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT" \
       -w "$REPO" "$CONTAINER" /bin/zsh -lc "$*"
   else
-    exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" \
+    exec docker exec -it -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT" \
       -w "$REPO" "$CONTAINER" /bin/zsh
   fi
 }

@@ -1,19 +1,19 @@
-# 宿主 shell 函数（zsh / bash）：agent / zsh / pi / herdr。
-# 在宿主 ~/.zshrc 里 source 一次即可；函数按当前目录向上找含 .agent/setup 或 .agent/docker/project.env 的项目根，
+# 宿主 shell 函数（zsh / bash）：pibox / zsh / pi / herdr。
+# 在宿主 ~/.zshrc 里 source 一次即可；函数按当前目录向上找含 .pi-box/setup 或 .pi-box/docker/project.env 的项目根，
 # 多项目同时开互不覆盖（宿主 ~/.zshrc 里 source 本文件即可）。
 
 if [ -n "${ZSH_VERSION:-}" ]; then
-  _agent_host_dir="$(cd "$(dirname "${(%):-%x}")" && pwd)"
+  _pibox_host_dir="$(cd "$(dirname "${(%):-%x}")" && pwd)"
 elif [ -n "${BASH_SOURCE[0]:-}" ]; then
-  _agent_host_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  _pibox_host_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
-_agent_cli="$_agent_host_dir/agent"
+_pibox_cli="$_pibox_host_dir/pibox"
 
-_agent_find_project() {
+_pibox_find_project() {
   local d="$PWD"
   while [ -n "$d" ] && [ "$d" != "/" ]; do
-    # 项目根认这两个标记：.agent/setup（自举入口）或 .agent/docker/project.env
-    if [ -f "$d/.agent/setup" ] || [ -f "$d/.agent/docker/project.env" ]; then
+    # 项目根认这两个标记：.pi-box/setup（自举入口）或 .pi-box/docker/project.env
+    if [ -f "$d/.pi-box/setup" ] || [ -f "$d/.pi-box/docker/project.env" ]; then
       printf '%s\n' "$d"
       return 0
     fi
@@ -22,28 +22,28 @@ _agent_find_project() {
   return 1
 }
 
-_agent_run() {
+_pibox_run() {
   local root
-  root="$(_agent_find_project)" || {
-    echo "agent: 当前目录不在任何含 .agent/setup 的项目内" >&2
+  root="$(_pibox_find_project)" || {
+    echo "pibox: 当前目录不在任何含 .pi-box/setup 的项目内" >&2
     return 1
   }
-  AGENT_PROJECT_DIR="$root" bash "$_agent_cli" "$@"
+  PI_BOX_PROJECT_DIR="$root" bash "$_pibox_cli" "$@"
 }
 
-agent() {
+pibox() {
   local root
   if [ "${1:-}" = "init" ]; then
-    AGENT_PROJECT_DIR="$PWD" bash "$_agent_cli" "$@"
+    PI_BOX_PROJECT_DIR="$PWD" bash "$_pibox_cli" "$@"
   else
-    root="$(_agent_find_project)" || {
-      echo "agent: 当前目录不在任何含 .agent/setup 的项目内" >&2
+    root="$(_pibox_find_project)" || {
+      echo "pibox: 当前目录不在任何含 .pi-box/setup 的项目内" >&2
       return 1
     }
-    AGENT_PROJECT_DIR="$root" bash "$_agent_cli" "$@"
+    PI_BOX_PROJECT_DIR="$root" bash "$_pibox_cli" "$@"
   fi
 }
 
-zsh() { _agent_run zsh; }
-pi() { _agent_run zsh pi "$@"; }
-herdr() { _agent_run zsh 'bash /opt/agent-base/scripts/ensure-pi.sh && exec herdr'; }
+zsh() { _pibox_run zsh; }
+pi() { _pibox_run zsh pi "$@"; }
+herdr() { _pibox_run zsh 'bash /opt/pi-box/scripts/ensure-pi.sh && exec herdr'; }

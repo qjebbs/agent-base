@@ -1,4 +1,4 @@
-# agent-base 共享函数（宿主 host/* 与容器侧 scripts/* 都 source 它）。
+# pi-box 共享函数（宿主 host/* 与容器侧 scripts/* 都 source 它）。
 # 只用 bash 3.2 / POSIX 可移植写法（宿主 macOS 自带 bash 也能跑）。
 
 # 输出文件的 sha256（小写十六进制）：自动选 sha256sum（Linux）/ shasum（macOS）

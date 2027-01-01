@@ -50,9 +50,9 @@ SHIM
 chmod +x "$tests_tmp/home/.local/bin/pi"
 
 # 已初始化：pi 的 agent 目录链接 + post-create 标记
-mkdir -p "$tests_tmp/home/.agent-data/pi-agent" "$tests_tmp/home/.pi"
-ln -s "$tests_tmp/home/.agent-data/pi-agent" "$tests_tmp/home/.pi/agent"
-touch "$tests_tmp/home/.agent-init-done"
+mkdir -p "$tests_tmp/home/.pi-box-data/pi-agent" "$tests_tmp/home/.pi"
+ln -s "$tests_tmp/home/.pi-box-data/pi-agent" "$tests_tmp/home/.pi/agent"
+touch "$tests_tmp/home/.pi-box-init-done"
 
 proj="$tests_tmp/proj"
 mkdir -p "$proj"
@@ -63,10 +63,10 @@ herdr_log="$tests_tmp/herdr.log"
 
 start_entrypoint() { # <home> <out_file> <herdr_log>
   : > "$3"
-  env HOME="$1" AGENT_REPO="$proj" AGENT_PROJECT=tproj \
+  env HOME="$1" PI_BOX_REPO="$proj" PI_BOX_PROJECT=tproj \
     PATH="$tests_tmp/bin:$PATH" \
     HERDR_LOG="$3" HERDR_NO_AGENT="$no_agent" \
-    PI_VERSION=1.12.0 HERDR_VERSION=0.9.5 AGENT_WATCH_INTERVAL=1 \
+    PI_VERSION=1.12.0 HERDR_VERSION=0.9.5 PI_BOX_WATCH_INTERVAL=1 \
     bash "$repo_dir/scripts/entrypoint.sh" > "$2" 2>&1 &
   ep_pid=$!
 }
@@ -128,8 +128,8 @@ exit 1
 SHIM
 chmod +x "$tests_tmp/bin2/npm"
 out2="$tests_tmp/entrypoint2.log"
-env -u PI_VERSION -u HERDR_VERSION HOME="$home2" AGENT_REPO="$proj" AGENT_PROJECT=tproj \
-  PATH="$tests_tmp/bin2:$PATH" AGENT_WATCH_INTERVAL=1 \
+env -u PI_VERSION -u HERDR_VERSION HOME="$home2" PI_BOX_REPO="$proj" PI_BOX_PROJECT=tproj \
+  PATH="$tests_tmp/bin2:$PATH" PI_BOX_WATCH_INTERVAL=1 \
   bash "$repo_dir/scripts/entrypoint.sh" > "$out2" 2>&1 &
 ep2=$!
 i=0

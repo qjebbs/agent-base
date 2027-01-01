@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 容器入口（compose command）：确保共享工具 → 起 herdr server → 看护 herdr（保活容器）。
-# 由 /opt/agent-base/scripts/entrypoint.sh 调起（base 仓库只读挂载）。
+# 由 /opt/pi-box/scripts/entrypoint.sh 调起（base 仓库只读挂载）。
 #
 # 生命周期约定：
 #   - 本脚本是容器主进程，**永不主动退出**（容器保持运行）；pi 是 herdr pane 里的子进程，
@@ -13,14 +13,14 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${AGENT_REPO:?AGENT_REPO 未设置（compose environment 应注入 /workspaces/<project>）}"
+REPO="${PI_BOX_REPO:?PI_BOX_REPO 未设置（compose environment 应注入 /workspaces/<project>）}"
 cd "$REPO" 2>/dev/null || true
 
 export SHELL=/bin/zsh
 
 . "$script_dir/lib/herdr.sh"
 
-WATCH_INTERVAL="${AGENT_WATCH_INTERVAL:-5}"   # 看护循环间隔（秒）
+WATCH_INTERVAL="${PI_BOX_WATCH_INTERVAL:-5}"   # 看护循环间隔（秒）
 
 log() { echo "[entrypoint] $*" >&2; }
 
@@ -34,7 +34,7 @@ while true; do
   sleep 30
 done
 
-# 1) 起 herdr server（尽早就绪，供 `agent up`/`agent zsh` 的 herdr 就绪检查与 herdr attach 用）
+# 1) 起 herdr server（尽早就绪，供 `pibox up`/`pibox zsh` 的 herdr 就绪检查与 herdr attach 用）
 while ! ensure_herdr_server; do
   log "ERROR: herdr server 未在 15s 内就绪；${WATCH_INTERVAL}s 后重试。"
   sleep "$WATCH_INTERVAL"

@@ -1,7 +1,7 @@
-# agent-base 基础镜像：Node + 常用开发命令行工具 + 用户 pi。
+# pi-box 基础镜像：Node + 常用开发命令行工具 + 用户 pi。
 #
 # 只装稳定的系统层。pi / herdr 在共享工具卷（见 scripts/ensure-tools.sh），
-# 通用脚本不烤进镜像（宿主把本仓库只读挂到 /opt/agent-base）。升级工具或改脚本
+# 通用脚本不烤进镜像（宿主把本仓库只读挂到 /opt/pi-box）。升级工具或改脚本
 # 都不需要重建 base 或上层项目镜像。
 FROM node:24-trixie-slim
 
@@ -86,12 +86,12 @@ ENV PATH="/home/${USERNAME}/.local/bin:${PATH}" \
     NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
 
 # 命名卷首次挂载时继承镜像内目录的属主（否则新卷 root 所有，pi 写不进）。
-# .local 挂共享工具卷（pi/herdr），.agent-data 挂项目卷，.agent-shared 挂宿主共享配置目录。
+# .local 挂共享工具卷（pi/herdr），.pi-box-data 挂项目卷，.pi-box-shared 挂宿主共享配置目录。
 RUN mkdir -p \
     /home/${USERNAME}/.local/bin \
     /home/${USERNAME}/.cache \
-    /home/${USERNAME}/.agent-data/pi-agent \
-    /home/${USERNAME}/.agent-data/ssh \
-    /home/${USERNAME}/.agent-data/zsh-history \
-    /home/${USERNAME}/.agent-shared \
+    /home/${USERNAME}/.pi-box-data/pi-agent \
+    /home/${USERNAME}/.pi-box-data/ssh \
+    /home/${USERNAME}/.pi-box-data/zsh-history \
+    /home/${USERNAME}/.pi-box-shared \
     /home/${USERNAME}/.pi

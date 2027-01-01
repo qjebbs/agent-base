@@ -28,7 +28,7 @@ cmd_update_tools() {
   ensure_base_image
   ensure_shared_config
   container_running || "${COMPOSE[@]}" up -d
-  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/ensure-tools.sh
+  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/pi-box/scripts/ensure-tools.sh
 }
 
 # 解析 up / zsh 共用旗标：结果写入 FORCE_BUILD / FORCE_INIT，剩余参数存入 REMAIN 数组
@@ -56,8 +56,8 @@ ensure_stack() {
   local need_build=0
 
   load_project_config
-  # 程序部分（.agent/setup、README.md）每次 up/zsh 都强制覆盖为当前 agent-base 的最新版；
-  # 用户配置（.agent/docker/*）不动。
+  # 程序部分（.pi-box/setup、README.md）每次 up/zsh 都强制覆盖为当前 pi-box 的最新版；
+  # 用户配置（.pi-box/docker/*）不动。
   scaffold_program "$project_dir"
   require_docker
   resolve_compose
@@ -90,7 +90,7 @@ cmd_up() {
 }
 
 # zsh [命令...]：确保就绪后进容器；默认交互 zsh，给命令则 zsh -lc。
-# 不接受 up 的旗标——要重建/重跑初始化请显式 `agent up --build && agent zsh`。
+# 不接受 up 的旗标——要重建/重跑初始化请显式 `pibox up --build && pibox zsh`。
 cmd_zsh() {
   FORCE_BUILD=0
   FORCE_INIT=0
