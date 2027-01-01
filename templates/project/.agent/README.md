@@ -56,6 +56,8 @@ agent update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 
 ## 常见问题
 
+- **我自己设过 ZDOTDIR（比如 `~/.config/zsh`）** → 项目会覆盖 VS Code 终端的 `ZDOTDIR`，`.agent/zsh/.agent-base.zshrc` 会按 `AGENT_USER_ZDOTDIR` → `USER_ZDOTDIR` → `~/.zshenv` 里设的 `ZDOTDIR` → `$HOME` 的顺序找回原目录并接回它的 `.zshrc`；也可在项目 `.agent/zsh/.zshrc`（hook 之前）写 `export AGENT_USER_ZDOTDIR=~/.config/zsh` 显式指定。
+
 - **找不到 agent-base** → 检查 `.agent/docker/project.env` 的 `AGENT_BASE_URL`，或设 `AGENT_BASE_HOME` 指向已有仓库。
 - **docker 守护进程未运行** → 启动 Docker Desktop 后重跑 `.agent/up`。
 - **更新 agent-base 后行为没变** → agent-base 是 git 仓库，`git -C ~/.agent-base pull` 即可；项目侧无需改动。

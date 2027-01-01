@@ -36,14 +36,25 @@ PROGRAM_FILES="
 
 scaffold_program() {
   local target="$1" tpl="$base_dir/templates/project" rel src dst
-  # 旧版把 ZDOTDIR 放在 .vscode/shell：迁移到 .agent/zsh（保留项目自有 .zshrc），再删旧目录
+  # 旧版把 ZDOTDIR 放在 .vscode/shell：迁到 .agent/zsh。只搬不删：遇到目标已存在的文件保留两份并告警，
+  # 旧目录只在搬空后 rmdir（绝不 rm -rf，避免误删用户自建文件/符号链接）。
   if [ -d "$target/.vscode/shell" ]; then
-    if [ -f "$target/.vscode/shell/.zshrc" ] && [ ! -e "$target/.agent/zsh/.zshrc" ]; then
-      mkdir -p "$target/.agent/zsh"
-      mv "$target/.vscode/shell/.zshrc" "$target/.agent/zsh/.zshrc"
+    mkdir -p "$target/.agent/zsh"
+    for f in "$target/.vscode/shell"/* "$target/.vscode/shell"/.[!.]*; do
+      [ -e "$f" ] || continue
+      base="$(basename "$f")"
+      dst="$target/.agent/zsh/$base"
+      if [ -e "$dst" ]; then
+        echo "WARNING: $dst 已存在，保留旧的 $f 不动（手动核对后再删 .vscode/shell）。" >&2
+      else
+        mv "$f" "$dst"
+      fi
+    done
+    if rmdir "$target/.vscode/shell" 2>/dev/null; then
+      echo "agent: 已把 ZDOTDIR 目录从 .vscode/shell 迁到 .agent/zsh（用户文件已保留）；请同步 .vscode/settings.json 里的 ZDOTDIR。" >&2
+    else
+      echo "WARNING: .vscode/shell 里还有未迁移/冲突的文件，目录暂时保留；核对后手动删除。" >&2
     fi
-    rm -rf "$target/.vscode/shell"
-    echo "agent: 已把 ZDOTDIR 目录从 .vscode/shell 迁移到 .agent/zsh（项目自有 .zshrc 已保留）。请同步 .vscode/settings.json 里的 ZDOTDIR。" >&2
   fi
   for rel in $PROGRAM_FILES; do
     src="$tpl/$rel"
