@@ -44,6 +44,6 @@ agent() {
   fi
 }
 
-zsh() { _agent_run up; }
-pi() { _agent_run up pi "$@"; }
-herdr() { _agent_run up 'bash /opt/agent-base/scripts/ensure-pi.sh && exec herdr'; }
+zsh() { _agent_run zsh; }
+pi() { _agent_run zsh pi "$@"; }
+herdr() { _agent_run zsh 'bash /opt/agent-base/scripts/ensure-pi.sh && exec herdr'; }

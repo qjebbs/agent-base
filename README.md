@@ -14,23 +14,24 @@
 - 改 `.agent/docker/project.env` → 填 `PROJECT`（决定容器名 `<PROJECT>-pi`、卷名、容器内路径 `/workspaces/<PROJECT>`）与 `AGENT_BASE_URL`（默认已是 `https://github.com/qjebbs/agent-base.git`）；语言卷在 `.agent/docker/compose.yaml` 里声明，由 compose 按项目隔离创建。
 - 改 `.agent/docker/Dockerfile` → 在 `FROM agent-base` 之上装本项目语言工具链；装系统包时切 `USER root`，装完切回 `USER pi`。
 - 改 `.agent/docker/post-create.sh` → 同步语言依赖（失败不写完成标记）；改 `.agent/docker/ready.sh` → 写就绪判据。
-- 跑 `agent up --build` → 构建 base（缺失/变更时）与项目镜像并启动容器。
+- 跑 `agent up --build && agent zsh` → 构建 base（缺失/变更时）与项目镜像并启动容器并进入。
 - `.agent/` **应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。
   （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
 
 **脚手架两类文件（升级策略）**
 - **程序部分**（agent-base 维护，勿改）：`.agent/setup`（一次性自举：备好 agent-base 后打印下一步，不进容器；内含定位/克隆逻辑）、`.agent/README.md`。
-  `agent init` **和** `agent up` 都会将其强制覆盖为当前 agent-base 的最新版——所以升级 agent-base（`git -C ~/.agent-base pull`）后再跑一次 `agent up`，程序部分自动换代。
+  `agent init` **和** `agent up`/`agent zsh` 都会将其强制覆盖为当前 agent-base 的最新版——所以升级 agent-base（`git -C ~/.agent-base pull`）后再跑一次 `agent zsh`，程序部分自动换代。
 - **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`。已存在就保留，仅缺失时生成模板。
 
 **新同事上手**
-- clone 项目仓库 → 跑 `.agent/setup`：备好 agent-base（缺失时按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`）并报成功，不启动容器；按提示在 `~/.zshrc` 里 `source ~/.agent-base/host/shell`（一次性），之后在项目里用 `agent up`（或 `pi` / `herdr`）。
+- clone 项目仓库 → 跑 `.agent/setup`：备好 agent-base（缺失时按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`）并报成功，不启动容器；按提示在 `~/.zshrc` 里 `source ~/.agent-base/host/shell`（一次性），之后在项目里用 `agent zsh` / `agent up`（或 `pi` / `herdr`）。
 
 **项目内入口**
-- `agent up` → 进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
-- `agent up <命令>` → 在容器里执行一条命令后退出（如 `make check`）。
-- `agent up --build` → 重建 base（已变更时）与项目镜像、重建容器。
-- `agent up --init` → 强制重跑初始化（`post-create.sh`）。
+- `agent up` → 只确保容器就绪（镜像/容器/初始化/共享工具），**不进入**；给脚本/CI 用。
+- `agent zsh` → 确保就绪后进容器 zsh（容器在跑就直接进，不重建、不重跑初始化）。
+- `agent zsh <命令>` → 在容器里执行一条命令后退出（如 `agent zsh make check`）。
+- `agent up --build && agent zsh` → 重建 base（已变更时）与项目镜像、重建容器后进入（`zsh` 不接受 `--build`/`--init` 旗标）。
+- `agent up --init && agent zsh` → 强制重跑初始化（`post-create.sh`）后进入。
 - `agent down` → 停止并删除容器（命名卷保留）。
 - `agent update-tools` → 只更新共享工具卷里的 pi / herdr。
 

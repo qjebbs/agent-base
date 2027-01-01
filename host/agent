@@ -4,7 +4,8 @@
 #
 # 子命令：
 #   init [目录]                                给新项目生成 .agent/ 脚手架
-#   up [--build|--rebuild] [--init] [命令...]  确保 base 镜像/项目镜像/容器/初始化，再进 zsh 或执行命令
+#   up [--build|--rebuild] [--init]            只确保容器就绪（镜像/容器/初始化/工具），不进入容器
+#   zsh [命令...]                              确保就绪后进容器：默认交互 zsh，给命令则 zsh -lc
 #   down                                       停止并删除容器（卷保留）
 #   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
 set -euo pipefail
@@ -17,9 +18,10 @@ usage() {
   cat <<'USAGE'
 用法：agent <子命令>
   init [目录]                                生成项目脚手架（.agent/）
-  up [--build|--rebuild] [--init] [命令...]  确保镜像/容器/初始化后进入 zsh 或执行命令
+  up [--build|--rebuild] [--init]            确保容器就绪（镜像/容器/初始化/工具），不进入
   down                                       停止并删除容器（卷保留）
   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
+  zsh [命令...]                              确保就绪后进容器（默认 zsh；给命令则 zsh -lc）
 USAGE
 }
 
@@ -36,6 +38,7 @@ if [ "$#" -gt 0 ]; then shift; fi
 case "$cmd" in
   init)         cmd_init "${1:-$PWD}" ;;
   up)           cmd_up ${1+"$@"} ;;
+  zsh)          cmd_zsh ${1+"$@"} ;;
   down)         cmd_down ;;
   update-tools) cmd_update_tools ;;
   ""|-h|--help) usage; exit 0 ;;

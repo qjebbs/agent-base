@@ -1,4 +1,4 @@
-# 子命令实现：init / up / down / update-tools。
+# 子命令实现：init / up / zsh / down / update-tools。
 # 前置条件：已 source common.sh config.sh image.sh container.sh scaffold.sh，且 base_dir 已设置。
 
 # init [目录]：程序部分强制覆盖 + 用户配置缺失则生成（不依赖 docker）
@@ -31,32 +31,43 @@ cmd_update_tools() {
   "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/ensure-tools.sh
 }
 
-# up [--build|--rebuild] [--init] [命令...]：确保镜像/容器/初始化，再进 zsh 或执行命令
-cmd_up() {
-  local force_build=0 force_init=0 need_build=0
+# 解析 up / zsh 共用旗标：结果写入 FORCE_BUILD / FORCE_INIT，剩余参数存入 REMAIN 数组
+parse_stack_flags() {
+  FORCE_BUILD=0
+  FORCE_INIT=0
+  REMAIN_COUNT=0
+  REMAIN=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --build|--rebuild) FORCE_BUILD=1; shift ;;
+      --init) FORCE_INIT=1; shift ;;
+      *) break ;;
+    esac
+  done
+  REMAIN_COUNT=$#
+  if [ "$#" -gt 0 ]; then
+    REMAIN=("$@")
+  fi
+}
+
+# 确保整套就绪：程序脚手架刷新 → base 镜像 → 项目镜像/容器 → 共享工具 → 初始化 → herdr。
+# 输入：FORCE_BUILD / FORCE_INIT（由 parse_stack_flags 设置）
+ensure_stack() {
+  local need_build=0
 
   load_project_config
-  # 程序部分（.agent/setup、README.md）
-  # 每次 up 都强制覆盖为当前 agent-base 的最新版；用户配置（.agent/docker/*、.zshrc、settings.json）不动。
+  # 程序部分（.agent/setup、README.md）每次 up/zsh 都强制覆盖为当前 agent-base 的最新版；
+  # 用户配置（.agent/docker/*）不动。
   scaffold_program "$project_dir"
   require_docker
   resolve_compose
   init_docker_exec
 
-  while [ "$#" -gt 0 ]; do
-    case "$1" in
-      --build|--rebuild) force_build=1; shift ;;
-      --init) force_init=1; shift ;;
-      *) break ;;
-    esac
-  done
-
   ensure_base_image
-
-  if [ "$force_build" -eq 1 ] || [ "$BASE_CHANGED" -eq 1 ]; then need_build=1; fi
+  if [ "$FORCE_BUILD" -eq 1 ] || [ "$BASE_CHANGED" -eq 1 ]; then need_build=1; fi
   if ! project_image_exists; then need_build=1; fi
 
-  if [ "$force_build" -eq 0 ] && [ "$BASE_CHANGED" -eq 0 ] && container_running; then
+  if [ "$FORCE_BUILD" -eq 0 ] && [ "$BASE_CHANGED" -eq 0 ] && container_running; then
     :
   else
     ensure_shared_config
@@ -68,7 +79,21 @@ cmd_up() {
   fi
 
   ensure_tools_in_container
-  ensure_initialized "$force_init"
+  ensure_initialized "$FORCE_INIT"
   wait_herdr_ready
+}
+
+# up [--build|--rebuild] [--init]：只确保容器就绪（镜像/容器/初始化/工具），不进入容器；给脚本/CI 用
+cmd_up() {
+  parse_stack_flags ${1+"$@"}
+  ensure_stack
+}
+
+# zsh [命令...]：确保就绪后进容器；默认交互 zsh，给命令则 zsh -lc。
+# 不接受 up 的旗标——要重建/重跑初始化请显式 `agent up --build && agent zsh`。
+cmd_zsh() {
+  FORCE_BUILD=0
+  FORCE_INIT=0
+  ensure_stack
   exec_container ${1+"$@"}
 }

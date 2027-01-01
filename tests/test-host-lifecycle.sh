@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# host/agent up / down / update-tools：用假 docker 验证调用编排（镜像构建链、compose、初始化、进容器）
+# host/agent：up（只确保就绪）/ zsh（进容器）/ down / update-tools 的调用编排（假 docker）
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
@@ -23,33 +23,42 @@ env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
 assert_eq 0 "$?" "down 退出码 0"
 assert_grep "compose -p proj-pi -f $proj/.agent/docker/compose.yaml down" "$log" "down 调 compose down"
 
-# ---- 2) up（首次）：build 判定 + compose up + 工具检查 + 初始化 + 进容器 ----
+# ---- 1b) up：只确保就绪，不进入容器 ----
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=false FAKE_TOOLS_CHECK=1 FAKE_READY=1 \
-  bash "$agent" up echo hi >/dev/null 2>&1
+  bash "$agent" up >/dev/null 2>&1
 assert_eq 0 "$?" "up 退出码 0"
+assert_grep "compose -p proj-pi -f $proj/.agent/docker/compose.yaml up -d" "$log" "up 会拉起容器"
+assert_grep "post-create.sh" "$log" "up 会跑初始化"
+assert_not_grep "exec -it" "$log" "up 不进入容器"
+
+# ---- 2) zsh（首次）：build 判定 + compose up + 工具检查 + 初始化 + 进容器 ----
+: > "$log"
+env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
+  FAKE_DOCKER_LOG="$log" FAKE_RUNNING=false FAKE_TOOLS_CHECK=1 FAKE_READY=1 \
+  bash "$agent" zsh echo hi >/dev/null 2>&1
+assert_eq 0 "$?" "zsh 退出码 0"
 assert_grep "docker build -t agent-base:1" "$log" "base Dockerfile 变更触发 build"
 assert_grep "compose -p proj-pi -f $proj/.agent/docker/compose.yaml up -d" "$log" "容器未建时 compose up -d"
 assert_grep "ensure-tools.sh --check" "$log" "先检查共享工具版本"
 assert_grep "bash /opt/agent-base/scripts/ensure-tools.sh" "$log" "版本不齐时安装共享工具"
 assert_grep "post-create.sh" "$log" "就绪检查失败时跑 post-create"
 assert_grep "/bin/zsh -lc echo hi" "$log" "带命令时用 zsh -lc 执行"
-
-# ---- 3) up（已在跑 + 已最新）：不重建、不 compose up、不初始化 ----
+# ---- 3) zsh（已在跑 + 已最新）：不重建、不 compose up、不初始化，但仍进入 ----
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
-  bash "$agent" up >/dev/null 2>&1
-assert_eq 0 "$?" "up（无变更）退出码 0"
+  bash "$agent" zsh >/dev/null 2>&1
+assert_eq 0 "$?" "zsh（无变更）退出码 0"
 assert_not_grep "docker build" "$log" "base 未变更时不 build"
 assert_not_grep " up -d" "$log" "容器在跑且镜像在时不 compose up"
 assert_not_grep "ensure-tools.sh\"" "$log" "工具版本已齐时不重复安装"
 assert_not_grep "post-create.sh" "$log" "已初始化时不重跑 post-create"
 assert_grep "exec -it" "$log" "仍进入容器"
 
-# ---- 4) up --build：强制重建 ----
+# ---- 4) up --build：强制重建（不进入容器）----
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \
@@ -57,7 +66,7 @@ env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   bash "$agent" up --build >/dev/null 2>&1
 assert_grep "compose -p proj-pi -f $proj/.agent/docker/compose.yaml up -d --build" "$log" "--build 触发 compose up --build"
 
-# ---- 5) up --init：强制重跑初始化（即使就绪检查能过）----
+# ---- 5) up --init：强制重跑初始化（不进入容器）----
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \
@@ -65,7 +74,15 @@ env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   bash "$agent" up --init >/dev/null 2>&1
 assert_grep "post-create.sh" "$log" "--init 强制跑 post-create"
 
-# ---- 6) update-tools：只装工具，不动 compose ----
+# ---- 5b) zsh 不解析 up 旗标：--build 当命令传给容器，不触发重建 ----
+: > "$log"
+env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
+  FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \
+  FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
+  bash "$agent" zsh --build >/dev/null 2>&1
+assert_not_grep " up -d" "$log" "agent zsh --build 不触发重建"
+assert_grep "/bin/zsh -lc --build" "$log" "agent zsh 把 --build 当作容器命令"
+
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" AGENT_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \

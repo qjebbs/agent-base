@@ -34,7 +34,7 @@ while true; do
   sleep 30
 done
 
-# 1) 起 herdr server（尽早就绪，供 `agent up` 的 herdr 就绪检查与 herdr attach 用）
+# 1) 起 herdr server（尽早就绪，供 `agent up`/`agent zsh` 的 herdr 就绪检查与 herdr attach 用）
 while ! ensure_herdr_server; do
   log "ERROR: herdr server 未在 15s 内就绪；${WATCH_INTERVAL}s 后重试。"
   sleep "$WATCH_INTERVAL"

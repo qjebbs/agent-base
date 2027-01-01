@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 容器通用初始化：卷属主 → 共享工具 → 用户数据/共享模型配置 → Pi 插件 → 项目钩子 → 完成标记。
-# 由宿主 agent up 在就绪检查失败时（或 --init）通过 docker exec 调用；entrypoint 等本脚本的完成标记。
+# 由宿主 `agent up` / `agent zsh` 在就绪检查失败时（或 --init）通过 docker exec 调用；entrypoint 等本脚本的完成标记。
 # 项目钩子：$AGENT_REPO/.agent/docker/post-create.sh（如 uv sync / go mod download），失败则不写标记。
 set -euo pipefail
 
