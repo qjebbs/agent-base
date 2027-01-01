@@ -1,7 +1,7 @@
 # agent-base 项目关联 zsh 配置（程序文件，由 agent-base 维护，勿手改）：agent init / agent up 会强制覆盖为最新版。
 # 由同目录 .zshrc source；项目自有 zsh 配置请写在 .zshrc，本文件只放 agent-base 关联逻辑。
 #
-# 背景：zsh 在 $ZDOTDIR（本项目 .vscode/shell）里找 .zshrc / .zprofile，
+# 背景：zsh 在 $ZDOTDIR（本项目 .agent/zsh）里找 .zshrc / .zprofile，
 # 因此全局 ~/.zshrc 默认不会被读。这里负责接回全局配置、挂上本项目入口命令与项目补全。
 #
 # 原始 ZDOTDIR 从哪来：
@@ -38,9 +38,9 @@ fi
 
 # 项目自有补全（可选，存在才 source）：<repo>/.agent/completions.zsh
 _agent_shell_dir=${${(%):-%x}:A:h}
-[[ -f $_agent_shell_dir/../../.agent/completions.zsh ]] && \
-  source $_agent_shell_dir/../../.agent/completions.zsh
+[[ -f $_agent_shell_dir/../completions.zsh ]] && \
+  source $_agent_shell_dir/../completions.zsh
 
 # 容器入口命令（zsh / pi / herdr）：source .agent/shell（容器内该文件会自行跳过）
-source "$_agent_shell_dir/../../.agent/shell"
+source "$_agent_shell_dir/../shell"
 unset _agent_shell_dir

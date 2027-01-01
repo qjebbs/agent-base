@@ -1,8 +1,8 @@
 {
   "terminal.integrated.env.osx": {
-    "ZDOTDIR": "${workspaceFolder}/.vscode/shell"
+    "ZDOTDIR": "${workspaceFolder}/.agent/zsh"
   },
   "terminal.integrated.env.linux": {
-    "ZDOTDIR": "${workspaceFolder}/.vscode/shell"
+    "ZDOTDIR": "${workspaceFolder}/.agent/zsh"
   }
 }

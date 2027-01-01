@@ -6,8 +6,8 @@
 
 | 类别 | 文件 | 升级策略 |
 |---|---|---|
-| **程序部分**（agent-base 维护，勿改） | `.agent/up` `shell` `bootstrap.sh` `README.md`、`.vscode/shell/.agent-base.zshrc` `.zprofile` | **强制升级**：`agent init` 与 `agent up` 每次都会覆盖为 agent-base 当前版本 |
-| **用户配置**（项目自有，随便改） | `.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.vscode/shell/.zshrc`、`.vscode/settings.json` | **不覆盖**：已存在就保留；仅缺失时生成模板 |
+| **程序部分**（agent-base 维护，勿改） | `.agent/up` `shell` `bootstrap.sh` `README.md`、`.agent/zsh/.agent-base.zshrc` `.zprofile` | **强制升级**：`agent init` 与 `agent up` 每次都会覆盖为 agent-base 当前版本 |
+| **用户配置**（项目自有，随便改） | `.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.agent/zsh/.zshrc`、`.vscode/settings.json` | **不覆盖**：已存在就保留；仅缺失时生成模板 |
 
 所以升级 agent-base（`git -C ~/.agent-base pull`）后，跑一次 `.agent/up` 就把程序部分换成最新版，用户配置不受影响。
 
@@ -50,9 +50,9 @@ agent update-tools    # 按 versions.env 更新共享工具卷里的 pi / herdr
 | `docker/post-create.sh` | 配置 | 容器初始化钩子（装依赖；失败不写完成标记） |
 | `docker/ready.sh` | 配置 | 就绪判据（`agent up` 用它判断是否要重跑初始化） |
 
-`.vscode/settings.json` 把 VS Code 集成终端的 `ZDOTDIR` 指到本项目 `.vscode/shell`（不设它终端只读 `~/.zshrc`，不会加载本项目的 shell 配置）；
-`.vscode/shell/` 里 `.zshrc` 只负责 source `.agent-base.zshrc`（接回全局配置 + 挂 `.agent/shell`），
-项目自有的 zsh 配置可以继续写在 `.vscode/shell/.zshrc` 里。
+`.vscode/settings.json` 把 VS Code 集成终端的 `ZDOTDIR` 指到本项目 `.agent/zsh`（不设它终端只读 `~/.zshrc`，不会加载本项目的 shell 配置）；
+`.agent/zsh/` 里 `.zshrc` 只负责 source `.agent-base.zshrc`（接回全局配置 + 挂 `.agent/shell`），
+项目自有的 zsh 配置可以继续写在 `.agent/zsh/.zshrc` 里。
 
 ## 常见问题
 

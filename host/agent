@@ -6,7 +6,7 @@
 #   up [--build|--rebuild] [--init] [命令...]  确保 base 镜像/项目镜像/容器/初始化，再进 zsh 或执行命令
 #   down                                       停止并删除容器（卷保留）
 #   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
-#   init [目录]                                给新项目生成 .agent/ 与 .vscode/shell/ 脚手架
+#   init [目录]                                给新项目生成 .agent/ 与 .agent/zsh/ 脚手架
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,7 +19,7 @@ usage() {
   up [--build|--rebuild] [--init] [命令...]  确保镜像/容器/初始化后进入 zsh 或执行命令
   down                                       停止并删除容器（卷保留）
   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
-  init [目录]                                生成项目脚手架（.agent/、.vscode/shell/）
+  init [目录]                                生成项目脚手架（.agent/、.agent/zsh/）
 USAGE
 }
 
@@ -30,12 +30,21 @@ PROGRAM_FILES="
 .agent/bootstrap.sh
 .agent/up
 .agent/shell
-.vscode/shell/.agent-base.zshrc
-.vscode/shell/.zprofile
+.agent/zsh/.agent-base.zshrc
+.agent/zsh/.zprofile
 "
 
 scaffold_program() {
   local target="$1" tpl="$base_dir/templates/project" rel src dst
+  # 旧版把 ZDOTDIR 放在 .vscode/shell：迁移到 .agent/zsh（保留项目自有 .zshrc），再删旧目录
+  if [ -d "$target/.vscode/shell" ]; then
+    if [ -f "$target/.vscode/shell/.zshrc" ] && [ ! -e "$target/.agent/zsh/.zshrc" ]; then
+      mkdir -p "$target/.agent/zsh"
+      mv "$target/.vscode/shell/.zshrc" "$target/.agent/zsh/.zshrc"
+    fi
+    rm -rf "$target/.vscode/shell"
+    echo "agent: 已把 ZDOTDIR 目录从 .vscode/shell 迁移到 .agent/zsh（项目自有 .zshrc 已保留）。请同步 .vscode/settings.json 里的 ZDOTDIR。" >&2
+  fi
   for rel in $PROGRAM_FILES; do
     src="$tpl/$rel"
     dst="$target/$rel"
@@ -82,8 +91,8 @@ scaffold_config() {
     sed "s/__PROJECT__/$project/g" "$tpl/.agent/docker/project.env" > "$dst"
   fi
 
-  # .vscode/shell/.zshrc：项目自有配置；不存在则建模板，存在但没接 hook 时幂等追加。
-  zshrc="$target/.vscode/shell/.zshrc"
+  # .agent/zsh/.zshrc：项目自有配置；不存在则建模板，存在但没接 hook 时幂等追加。
+  zshrc="$target/.agent/zsh/.zshrc"
   hook_line='[[ -f "${${(%):-%x}:A:h}/.agent-base.zshrc" ]] && source "${${(%):-%x}:A:h}/.agent-base.zshrc"'
   has_zshrc_hook() {
     # 只认非注释行里的 .agent-base.zshrc（注释里提到不算已接入）
@@ -104,12 +113,13 @@ EOF
     } >> "$zshrc"
   fi
 
-  # .vscode/settings.json：项目自有；不存在则生成，已存在但缺 ZDOTDIR 时只提示手动合并。
+  # .vscode/settings.json：项目自有；不存在则生成，已存在但 ZDOTDIR 未指向 .agent/zsh 时提示手动合并。
   settings="$target/.vscode/settings.json"
   if [ ! -e "$settings" ]; then
+    mkdir -p "$(dirname "$settings")"
     cp "$tpl/.vscode/settings.json" "$settings"
-  elif ! grep -q 'ZDOTDIR' "$settings"; then
-    echo "WARNING: $settings 已存在但未设置 ZDOTDIR，VS Code 终端不会加载项目 .vscode/shell/.zshrc；请手动加入：" >&2
+  elif ! grep -q '\.agent/zsh' "$settings"; then
+    echo "WARNING: $settings 的 ZDOTDIR 未指向 \${workspaceFolder}/.agent/zsh，VS Code 终端不会加载项目 zsh 配置；请手动合并：" >&2
     sed 's/^/  /' "$tpl/.vscode/settings.json" >&2
   fi
 }
@@ -136,7 +146,7 @@ esac
 # ---- 项目配置 ----
 project_dir="${AGENT_PROJECT_DIR:-$PWD}"
 project_dir="$(cd "$project_dir" && pwd)"
-# 程序部分（.agent/up|down|shell|bootstrap.sh|README.md、.vscode/shell/.agent-base.zshrc|.zprofile）强制升级：
+# 程序部分（.agent/up|down|shell|bootstrap.sh|README.md、.agent/zsh/.agent-base.zshrc|.zprofile）强制升级：
 # 每次 up 都覆盖为当前 agent-base 的最新版；用户配置（.agent/docker/*、.zshrc、settings.json）不动。
 if [ "$cmd" != "down" ]; then
   scaffold_program "$project_dir"
@@ -152,7 +162,7 @@ COMPOSE_PROJECT="${PROJECT}-pi"
 PROJECT_IMAGE="${PROJECT}-dev:latest"
 BASE_IMAGE="${BASE_IMAGE:-agent-base:1}"
 REPO="/workspaces/${PROJECT}"
-ZDOTDIR="$REPO/.vscode/shell"
+ZDOTDIR="$REPO/.agent/zsh"
 COMPOSE_FILE="$project_dir/.agent/docker/compose.yaml"
 SHARED_CONFIG_DIR="$HOME/.agent-shared"
 export PROJECT CONTAINER COMPOSE_PROJECT BASE_IMAGE REPO ZDOTDIR

@@ -15,13 +15,13 @@
 - 改 `.agent/docker/Dockerfile` → 在 `FROM agent-base` 之上装本项目语言工具链；装系统包时切 `USER root`，装完切回 `USER pi`。
 - 改 `.agent/docker/post-create.sh` → 同步语言依赖（失败不写完成标记）；改 `.agent/docker/ready.sh` → 写就绪判据。
 - 跑 `.agent/up --build` → 构建 base（缺失/变更时）与项目镜像并启动容器。
-- `.agent/` 与 `.vscode/`（含 `.vscode/shell/` 与 `.vscode/settings.json`）**应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。`.vscode/settings.json` 里的 `terminal.integrated.env.*` 把 `ZDOTDIR` 指到 `${workspaceFolder}/.vscode/shell`，VS Code 集成终端才会读项目自己的 `.zshrc`。
+- `.agent/` 与 `.vscode/`（含 `.agent/zsh/` 与 `.vscode/settings.json`）**应随项目仓库提交**；其中 `.agent/README.md` 是给同事看的上手说明。`.vscode/settings.json` 里的 `terminal.integrated.env.*` 把 `ZDOTDIR` 指到 `${workspaceFolder}/.agent/zsh`，VS Code 集成终端才会读项目自己的 `.zshrc`。
   （agent-base 本仓库例外：启动它自己的开发容器所用的 `.agent/`、`.vscode/` 由 `agent init` 生成、已在 `.gitignore` 里，不入库。）
 
 **脚手架两类文件（升级策略）**
-- **程序部分**（agent-base 维护，勿改）：`.agent/up`（薄引导）、`.agent/shell`、`.agent/bootstrap.sh`、`.agent/README.md`、`.vscode/shell/.agent-base.zshrc`、`.vscode/shell/.zprofile`。
+- **程序部分**（agent-base 维护，勿改）：`.agent/up`（薄引导）、`.agent/shell`、`.agent/bootstrap.sh`、`.agent/README.md`、`.agent/zsh/.agent-base.zshrc`、`.agent/zsh/.zprofile`。
   `agent init` **和** `agent up` 都会将其强制覆盖为当前 agent-base 的最新版——所以升级 agent-base（`git -C ~/.agent-base pull`）后再跑一次 `.agent/up`，程序部分自动换代。
-- **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.vscode/shell/.zshrc`、`.vscode/settings.json`。已存在就保留，仅缺失时生成模板；`.vscode/shell/.zshrc` 若不接 hook 只会幂等追加一行 source。
+- **用户配置**（项目自有，随便改）：`.agent/docker/{Dockerfile,compose.yaml,project.env,pi-plugins.conf,post-create.sh,ready.sh}`、`.agent/zsh/.zshrc`、`.vscode/settings.json`。已存在就保留，仅缺失时生成模板；`.agent/zsh/.zshrc` 若不接 hook 只会幂等追加一行 source。
 
 **新同事上手（零前置）**
 - clone 项目仓库 → 直接跑 `.agent/up`。本机没有 agent-base 时，`.agent/up` 按 `AGENT_BASE_URL` 自动 clone 到 `~/.agent-base`（可用 `AGENT_BASE_HOME` 改位置）再继续；之后照常进容器。
@@ -61,12 +61,12 @@
 | 维度 | 支持 | 不支持 |
 |---|---|---|
 | 宿主系统 | Linux、macOS（Intel / Apple Silicon） | Windows（含 WSL 外的原生环境） |
-| 宿主 shell | **zsh**（由 VS Code 集成终端经 `ZDOTDIR` 自动加载 `.vscode/shell`） | bash / fish / 其他（自动加载不了，只能手动 `./.agent/up`） |
+| 宿主 shell | **zsh**（由 VS Code 集成终端经 `ZDOTDIR` 自动加载 `.agent/zsh`） | bash / fish / 其他（自动加载不了，只能手动 `./.agent/up`） |
 | 终端 | VS Code 集成终端（`.vscode/settings.json` 注入 `ZDOTDIR`） | 其他终端/IDE（需自行在 zsh 启动文件里 `source <项目>/.agent/shell`） |
 | 容器内 | Debian + bash 5（容器只跑 Linux） | — |
 
 - 宿主依赖：`docker`（含 `docker compose` 或 `docker-compose`）、`git`、`shasum` 或 `sha256sum`（必有其一）。容器内依赖 `jq` / `curl` / `npm`（base 镜像已包含）。
-- 宿主脚本用 bash（兼容 macOS 自带 bash 3.2：不用 `declare -A`/`mapfile`/`${v,,}` 等 4+ 特性）；`.vscode/shell/*` 与 `.agent/shell` 只支持 zsh（用 `ZDOTDIR` 机制，bash 无对应机制）。
+- 宿主脚本用 bash（兼容 macOS 自带 bash 3.2：不用 `declare -A`/`mapfile`/`${v,,}` 等 4+ 特性）；`.agent/zsh/*` 与 `.agent/shell` 只支持 zsh（用 `ZDOTDIR` 机制，bash 无对应机制）。
 - bash 用户：不提供自动加载（试过 `bash --rcfile` 的 `agent-bash` profile，体验与 zsh 不一致，已摹弃）；直接用 `./.agent/up` 进容器即可。
 
 ## 注意事项
@@ -75,4 +75,4 @@
 - 升级 pi/herdr 后，正在运行的 pi 进程需要退出重进；herdr server 由容器入口看护，退出后 1s 自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
 - 宿主没有 `~/.gitconfig` 时删掉 compose.yaml 里对应的那行只读挂载。
-- 不要从某个项目的集成终端里启动 VS Code（`code <别的目录>`）：`ZDOTDIR` 会被继承进 VS Code 进程，之后所有窗口的终端都加载那个项目的 `.vscode/shell`（表现是串项目、报旧脚手架错误）。彻底退出 VS Code 后从 Dock/Finder 重开即可。
+- 不要从某个项目的集成终端里启动 VS Code（`code <别的目录>`）：`ZDOTDIR` 会被继承进 VS Code 进程，之后所有窗口的终端都加载那个项目的 `.agent/zsh`（表现是串项目、报旧脚手架错误）。彻底退出 VS Code 后从 Dock/Finder 重开即可。

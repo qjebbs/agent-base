@@ -8,7 +8,7 @@ REPO="${AGENT_REPO:?AGENT_REPO 未设置（compose environment 应注入 /worksp
 cd "$REPO" 2>/dev/null || true
 
 export SHELL=/bin/zsh
-export ZDOTDIR="$REPO/.vscode/shell"
+export ZDOTDIR="$REPO/.agent/zsh"
 
 # ---- 0) 共享工具卷（~/.local）里的 pi / herdr：首次启动或版本变更时安装 ----
 if ! bash "$script_dir/ensure-tools.sh"; then
