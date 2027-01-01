@@ -10,7 +10,7 @@
 - 宿主存在 `~/.gitconfig`（只读挂入容器，沿用提交者身份）。
 
 **新项目接入**
-- 在项目根跑 `agent init` → 生成 `.agent/` 与 `.vscode/`（shell + settings.json）脚手架（已有文件跳过；`.vscode/shell/.zshrc` 不覆盖，只幂等追加一行 source）。
+- 在项目根跑 `agent init` → 生成 `.agent/` 与 `.vscode/`（shell + settings.json）脚手架：agent-base 维护的通用文件（README/bootstrap.sh/up/down/shell/.zprofile）每次刷新；项目自有文件（Dockerfile/compose.yaml/project.env/pi-plugins.conf/post-create.sh/ready.sh）已存在则跳过，`.vscode/shell/.zshrc` 不覆盖只幂等追加一行 source。
 - 改 `.agent/docker/project.env` → 填 `PROJECT`（决定容器名 `<PROJECT>-pi`、卷名、容器内路径 `/workspaces/<PROJECT>`）与 `AGENT_BASE_URL`（默认已是 `https://github.com/qjebbs/agent-base.git`）；语言卷在 `.agent/docker/compose.yaml` 里声明，由 compose 按项目隔离创建。
 - 改 `.agent/docker/Dockerfile` → 在 `FROM agent-base` 之上装本项目语言工具链；装系统包时切 `USER root`，装完切回 `USER pi`。
 - 改 `.agent/docker/post-create.sh` → 同步语言依赖（失败不写完成标记）；改 `.agent/docker/ready.sh` → 写就绪判据。
@@ -46,6 +46,7 @@
 - `host/agent` → 宿主 CLI：base 镜像构建链、容器生命周期、体积/工具升级、`init` 脚手架。
 - `host/shell` → 宿主 shell 函数（`agent` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
 - `templates/project/` → `agent init` 复制的项目脚手架。
+- `scripts/pi-plugins.conf` → Pi 插件**基础清单**（所有项目共用：pi-zh-cn / pi-omlx / pi-context-view）；其它插件由各项目在 `.agent/docker/pi-plugins.conf` 里自选。
 - `versions.env` → 共享工具卷里 pi / herdr 的目标版本。
 
 ## 注意事项
@@ -54,3 +55,4 @@
 - 升级 pi/herdr 后，正在运行的 pi 进程需要退出重进；herdr server 由容器入口看护，退出后 1s 自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
 - 宿主没有 `~/.gitconfig` 时删掉 compose.yaml 里对应的那行只读挂载。
+- 不要从某个项目的集成终端里启动 VS Code（`code <别的目录>`）：`ZDOTDIR` 会被继承进 VS Code 进程，之后所有窗口的终端都加载那个项目的 `.vscode/shell`（表现是串项目、报旧脚手架错误）。彻底退出 VS Code 后从 Dock/Finder 重开即可。

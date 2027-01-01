@@ -33,11 +33,24 @@ if [ "$cmd" = "init" ]; then
   target="$(cd "$target" && pwd)"
   project="$(basename "$target")"
   tpl="$base_dir/templates/project"
+  # agent-base 维护的通用文件：每次 init 都刷新（项目不应改这些，新版 agent-base 直接覆盖过去）。
   for rel in \
     .agent/README.md .agent/bootstrap.sh .agent/up .agent/down .agent/shell \
-    .agent/docker/Dockerfile .agent/docker/compose.yaml .agent/docker/project.env \
-    .agent/docker/post-create.sh .agent/docker/ready.sh \
     .vscode/shell/.zprofile; do
+    src="$tpl/$rel"
+    dst="$target/$rel"
+    mkdir -p "$(dirname "$dst")"
+    cp "$src" "$dst"
+    case "$rel" in
+      .agent/up|.agent/down) chmod +x "$dst" ;;
+    esac
+  done
+
+  # 项目自有文件：已存在则跳过（保留项目自己的改动）。
+  for rel in \
+    .agent/docker/Dockerfile .agent/docker/compose.yaml \
+    .agent/docker/post-create.sh .agent/docker/ready.sh \
+    .agent/docker/pi-plugins.conf; do
     src="$tpl/$rel"
     dst="$target/$rel"
     if [ -e "$dst" ]; then
@@ -45,15 +58,20 @@ if [ "$cmd" = "init" ]; then
       continue
     fi
     mkdir -p "$(dirname "$dst")"
-    if [ "$rel" = ".agent/docker/project.env" ]; then
-      sed "s/__PROJECT__/$project/g" "$src" > "$dst"
-    else
-      cp "$src" "$dst"
-    fi
+    cp "$src" "$dst"
     case "$rel" in
-      .agent/up|.agent/down|.agent/docker/post-create.sh|.agent/docker/ready.sh) chmod +x "$dst" ;;
+      .agent/docker/post-create.sh|.agent/docker/ready.sh) chmod +x "$dst" ;;
     esac
   done
+
+  # project.env：不存在才生成（含 PROJECT 替换）；已存在则保留项目参数。
+  dst="$target/.agent/docker/project.env"
+  if [ -e "$dst" ]; then
+    echo "WARNING: $dst 已存在，跳过。" >&2
+  else
+    mkdir -p "$(dirname "$dst")"
+    sed "s/__PROJECT__/$project/g" "$tpl/.agent/docker/project.env" > "$dst"
+  fi
 
   # .vscode/shell：项目关联片段由 agent-base 维护（每次刷新）；.zshrc 只接一行调用，不覆盖项目自有配置。
   shell_dir="$target/.vscode/shell"

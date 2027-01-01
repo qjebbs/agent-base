@@ -28,6 +28,7 @@
 | `docker/Dockerfile` | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链） |
 | `docker/compose.yaml` | 项目容器定义（卷按项目隔离：`${PROJECT}-user-data`） |
 | `docker/project.env` | `PROJECT` / `AGENT_BASE_URL` 等项目参数 |
+| `docker/pi-plugins.conf` | 本项目选择的 Pi 插件（与 agent-base 基础清单取并集） |
 | `docker/post-create.sh` | 容器初始化钩子（装依赖；失败不写完成标记） |
 | `docker/ready.sh` | 就绪判据（`agent up` 用它判断是否要重跑初始化） |
 
