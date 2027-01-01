@@ -2,6 +2,12 @@
 
 由 agent-base 提供宿主 CLI 与镜像基底，本目录是**项目自有**的接入文件，需随仓库提交。
 
+## 支持范围
+
+- 宿主：Linux / macOS + **VS Code 集成终端 + zsh**（工具链真正跑得通的环境）。
+- 容器内：Debian + bash 5。
+- 不支持：Windows、bash/其他 shell 终端。bash 下自动加载不了项目 shell 配置（无 `ZDOTDIR` 机制），直接跑 `./.agent/up` 即可。
+
 ## 快速开始
 
 前置：Docker（含 `docker compose`）、git。

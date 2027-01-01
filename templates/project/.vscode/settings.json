@@ -4,8 +4,5 @@
   },
   "terminal.integrated.env.linux": {
     "ZDOTDIR": "${workspaceFolder}/.vscode/shell"
-  },
-  "terminal.integrated.env.windows": {
-    "ZDOTDIR": "${workspaceFolder}/.vscode/shell"
   }
 }

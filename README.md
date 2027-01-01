@@ -49,6 +49,21 @@
 - `scripts/pi-plugins.conf` → Pi 插件**基础清单**（所有项目共用：pi-zh-cn / pi-omlx / pi-context-view）；其它插件由各项目在 `.agent/docker/pi-plugins.conf` 里自选。
 - `versions.env` → 共享工具卷里 pi / herdr 的目标版本。
 
+## 支持范围
+
+只支持下面这套组合，其余环境不保证能用：
+
+| 维度 | 支持 | 不支持 |
+|---|---|---|
+| 宿主系统 | Linux、macOS（Intel / Apple Silicon） | Windows（含 WSL 外的原生环境） |
+| 宿主 shell | **zsh**（由 VS Code 集成终端经 `ZDOTDIR` 自动加载 `.vscode/shell`） | bash / fish / 其他（自动加载不了，只能手动 `./.agent/up`） |
+| 终端 | VS Code 集成终端（`.vscode/settings.json` 注入 `ZDOTDIR`） | 其他终端/IDE（需自行在 zsh 启动文件里 `source <项目>/.agent/shell`） |
+| 容器内 | Debian + bash 5（容器只跑 Linux） | — |
+
+- 宿主依赖：`docker`（含 `docker compose` 或 `docker-compose`）、`git`、`shasum` 或 `sha256sum`（必有其一）。容器内依赖 `jq` / `curl` / `npm`（base 镜像已包含）。
+- 宿主脚本用 bash（兼容 macOS 自带 bash 3.2：不用 `declare -A`/`mapfile`/`${v,,}` 等 4+ 特性）；`.vscode/shell/*` 与 `.agent/shell` 只支持 zsh（用 `ZDOTDIR` 机制，bash 无对应机制）。
+- bash 用户：不提供自动加载（试过 `bash --rcfile` 的 `agent-bash` profile，体验与 zsh 不一致，已摹弃）；直接用 `./.agent/up` 进容器即可。
+
 ## 注意事项
 
 - 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr + pi。
