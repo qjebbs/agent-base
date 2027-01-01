@@ -31,6 +31,76 @@ force=0
 if [[ "${1:-}" == "--force" ]]; then force=1; fi
 failed=0
 
+# apply_mode <path> <mode>：mode 非空时收紧权限，失败仅告警
+apply_mode() {
+  local path="$1" mode="$2"
+  [ -n "$mode" ] || return 0
+  chmod "$mode" "$path" 2>/dev/null || echo "WARNING: 无法收紧 $path 为 $mode。" >&2
+  return 0
+}
+
+# ensure_symlink <link> <target> <label> <dir|file> [chmod]
+# 确保 <link> 是指向 <target> 的符号链接（容器内用户数据接到项目卷的统一逻辑）：
+#   - 已是正确链接：校验目标可写（file 类型目标不存在时先 touch）；可选 chmod
+#   - 空真实目录：改成链接
+#   - 非空真实目录 + --force 且卷侧为空：内容迁入卷后改成链接
+#   - 其余情况：不覆盖，打印修复提示，返回 1（调用方计入 failed）
+ensure_symlink() {
+  local link="$1" target="$2" label="$3" kind="$4" mode="${5:-}"
+  local cur
+  if [[ -L "$link" ]]; then
+    cur="$(readlink "$link")"
+    if [[ "$cur" != "$target" ]]; then
+      echo "WARNING: $link 指向 $cur（非 $target），保持不动。" >&2
+      return 1
+    fi
+    if [[ "$kind" == "file" && ! -e "$target" ]]; then
+      touch "$target" 2>/dev/null || {
+        echo "WARNING: $link -> $target 但目标不存在且无法创建。" >&2
+        return 1
+      }
+    fi
+    if [[ ! -w "$target" ]]; then
+      echo "WARNING: $link -> $target 但目标不可写（查卷属主/chown）。" >&2
+      return 1
+    fi
+    apply_mode "$target" "$mode"
+    return 0
+  fi
+  if [[ -e "$link" ]]; then
+    if [[ "$kind" == "dir" && -d "$link" && -z "$(ls -A "$link")" ]]; then
+      { rmdir "$link" && ln -s "$target" "$link"; } || return 1
+      apply_mode "$target" "$mode"
+      return 0
+    fi
+    if [[ "$kind" == "dir" && $force -eq 1 && -d "$link" && -z "$(ls -A "$target")" ]]; then
+      { cp -a "$link/." "$target/" && rm -rf "$link" && ln -s "$target" "$link"; } || return 1
+      apply_mode "$target" "$mode"
+      return 0
+    fi
+    if [[ "$kind" == "file" ]]; then
+      echo "WARNING: $link 是普通文件——历史在容器 overlay 层，重建会丢。" >&2
+      echo "         如历史内容不重要：rm $link 后重跑本脚本切换到卷持久化。" >&2
+    else
+      echo "WARNING: $link 是非符号链接的非空真实存在——不覆盖。" >&2
+      echo "         确认内容可弃后 rm -rf $link 再重跑，或 --force（卷侧 $label 为空时移入卷）。" >&2
+      if [[ $force -eq 1 ]]; then
+        echo "         （--force 被忽略：卷侧 $label 非空，不允许移动。）" >&2
+      fi
+    fi
+    return 1
+  fi
+  if [[ "$kind" == "file" ]]; then
+    touch "$target" 2>/dev/null || {
+      echo "WARNING: 无法创建 $target（目录不可写？）；跳过链接。" >&2
+      return 1
+    }
+  fi
+  ln -s "$target" "$link" || return 1
+  apply_mode "$target" "$mode"
+  return 0
+}
+
 # ---- 0) history 配置必须在 ----
 if [[ ! -f "$history_config" ]]; then
   echo "ERROR: 未找到 history 配置: $history_config" >&2
@@ -56,99 +126,15 @@ fi
 # ---- 3) ~/.pi/agent 符号链接 ----
 pi_expected="$user_data_dir/pi-agent"
 mkdir -p "$(dirname "$pi_agent_dir")"
-if [[ -L "$pi_agent_dir" ]]; then
-  pi_link="$(readlink "$pi_agent_dir")"
-  if [[ "$pi_link" != "$pi_expected" ]]; then
-    echo "WARNING: $pi_agent_dir 指向 $pi_link（非 $pi_expected），保持不动。" >&2
-    failed=1
-  elif [[ ! -w "$pi_expected" ]]; then
-    echo "WARNING: $pi_agent_dir -> $pi_expected 但目标不可写（查卷属主/chown）。" >&2
-    failed=1
-  fi
-elif [[ -e "$pi_agent_dir" ]]; then
-  if [[ -d "$pi_agent_dir" ]] && [[ -z "$(ls -A "$pi_agent_dir")" ]]; then
-    rmdir "$pi_agent_dir"
-    ln -s "$pi_expected" "$pi_agent_dir"
-  elif (( force )) && [[ -d "$pi_agent_dir" ]] && [[ -z "$(ls -A "$pi_expected")" ]]; then
-    cp -a "$pi_agent_dir/." "$pi_expected/"
-    rm -rf "$pi_agent_dir"
-    ln -s "$pi_expected" "$pi_agent_dir"
-  else
-    echo "WARNING: $pi_agent_dir 是非符号链接的非空真实存在——不覆盖。" >&2
-    echo "         确认内容可弃后 rm -rf $pi_agent_dir 再重跑，或 --force（卷侧 pi-agent 为空时移入卷）。" >&2
-    if [[ $force -eq 1 ]]; then
-      echo "         （--force 被忽略：卷侧 pi-agent 非空，不允许移动。）" >&2
-    fi
-    failed=1
-  fi
-else
-  ln -s "$pi_expected" "$pi_agent_dir"
-fi
+ensure_symlink "$pi_agent_dir" "$pi_expected" pi-agent dir || failed=1
 
 # ---- 4) ~/.zsh_history 符号链接 ----
-if [[ -L "$zsh_history_file" ]]; then
-  zsh_link="$(readlink "$zsh_history_file")"
-  if [[ "$zsh_link" != "$zsh_history_target" ]]; then
-    echo "WARNING: $zsh_history_file 指向 $zsh_link（非 $zsh_history_target），保持不动。" >&2
-    failed=1
-  elif [[ ! -e "$zsh_history_target" ]]; then
-    touch "$zsh_history_target" 2>/dev/null || {
-      echo "WARNING: $zsh_history_file -> $zsh_history_target 但目标不存在且无法创建。" >&2
-      failed=1
-    }
-  elif [[ ! -w "$zsh_history_target" ]]; then
-    echo "WARNING: $zsh_history_file -> $zsh_history_target 但目标不可写。" >&2
-    failed=1
-  fi
-elif [[ -e "$zsh_history_file" ]]; then
-  echo "WARNING: $zsh_history_file 是普通文件——历史在容器 overlay 层，重建会丢。" >&2
-  echo "         如历史内容不重要：rm $zsh_history_file 后重跑本脚本切换到卷持久化。" >&2
-  failed=1
-else
-  if touch "$zsh_history_target" 2>/dev/null; then
-    ln -s "$zsh_history_target" "$zsh_history_file"
-  else
-    echo "WARNING: 无法创建 $zsh_history_target（目录不可写？）；跳过链接。" >&2
-    failed=1
-  fi
-fi
+ensure_symlink "$zsh_history_file" "$zsh_history_target" zsh-history file || failed=1
 
-# ---- 5) ~/.ssh 符号链接（与 ~/.pi/agent 同一逻辑；卷侧目录收紧 700）----
+# ---- 5) ~/.ssh 符号链接（卷侧目录收紧 700）----
 ssh_expected="$user_data_dir/ssh"
 mkdir -p "$(dirname "$ssh_dir")"
-if [[ -L "$ssh_dir" ]]; then
-  ssh_link="$(readlink "$ssh_dir")"
-  if [[ "$ssh_link" != "$ssh_expected" ]]; then
-    echo "WARNING: $ssh_dir 指向 $ssh_link（非 $ssh_expected），保持不动。" >&2
-    failed=1
-  elif [[ ! -w "$ssh_expected" ]]; then
-    echo "WARNING: $ssh_dir -> $ssh_expected 但目标不可写（查卷属主/chown）。" >&2
-    failed=1
-  else
-    chmod 700 "$ssh_expected" 2>/dev/null || echo "WARNING: 无法收紧 $ssh_expected 为 700。" >&2
-  fi
-elif [[ -e "$ssh_dir" ]]; then
-  if [[ -d "$ssh_dir" ]] && [[ -z "$(ls -A "$ssh_dir")" ]]; then
-    rmdir "$ssh_dir"
-    ln -s "$ssh_expected" "$ssh_dir"
-    chmod 700 "$ssh_expected" 2>/dev/null
-  elif (( force )) && [[ -d "$ssh_dir" ]] && [[ -z "$(ls -A "$ssh_expected")" ]]; then
-    cp -a "$ssh_dir/." "$ssh_expected/"
-    rm -rf "$ssh_dir"
-    ln -s "$ssh_expected" "$ssh_dir"
-    chmod 700 "$ssh_expected" 2>/dev/null
-  else
-    echo "WARNING: $ssh_dir 是非符号链接的非空真实存在——不覆盖。" >&2
-    echo "         确认内容可弃后 rm -rf $ssh_dir 再重跑，或 --force（卷侧 ssh 为空时移入卷）。" >&2
-    if [[ $force -eq 1 ]]; then
-      echo "         （--force 被忽略：卷侧 ssh 非空，不允许移动。）" >&2
-    fi
-    failed=1
-  fi
-else
-  ln -s "$ssh_expected" "$ssh_dir"
-  chmod 700 "$ssh_expected" 2>/dev/null
-fi
+ensure_symlink "$ssh_dir" "$ssh_expected" ssh dir 700 || failed=1
 
 # ---- 6) 共享模型配置（~/.agent-shared，宿主 ~/.agent-shared 挂入）----
 if [[ ! -d "$shared_dir" ]]; then

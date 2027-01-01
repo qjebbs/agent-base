@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# agent —— agent-base 宿主 CLI：镜像构建链（base → 项目）、容器生命周期、共享工具升级、脚手架生成。
+# agent —— agent-base 宿主 CLI（薄分发器）：逻辑在 host/lib/*.sh。
 # 平时由 agent 函数（host/shell）或项目 .agent/up 调用（项目目录经 AGENT_PROJECT_DIR 传入）。
 #
 # 子命令：
+#   init [目录]                                给新项目生成 .agent/ 与 .agent/zsh/ 脚手架
 #   up [--build|--rebuild] [--init] [命令...]  确保 base 镜像/项目镜像/容器/初始化，再进 zsh 或执行命令
 #   down                                       停止并删除容器（卷保留）
 #   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
-#   init [目录]                                给新项目生成 .agent/ 与 .agent/zsh/ 脚手架
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,335 +16,28 @@ export AGENT_BASE_HOME="$base_dir"
 usage() {
   cat <<'USAGE'
 用法：agent <子命令>
+  init [目录]                                生成项目脚手架（.agent/、.agent/zsh/）
   up [--build|--rebuild] [--init] [命令...]  确保镜像/容器/初始化后进入 zsh 或执行命令
   down                                       停止并删除容器（卷保留）
   update-tools                               按 versions.env 更新共享工具卷里的 pi / herdr
-  init [目录]                                生成项目脚手架（.agent/、.agent/zsh/）
 USAGE
 }
 
-# ---- 脚手架分两类：程序部分（agent-base 维护，强制升级） vs 用户配置（项目自有，不覆盖）----
-# 程序部分：由 agent-base 维护，agent init 与 agent up 都直接覆盖为最新版（项目不要改）。
-PROGRAM_FILES="
-.agent/README.md
-.agent/bootstrap.sh
-.agent/up
-.agent/shell
-.agent/zsh/.agent-base.zshrc
-.agent/zsh/.zprofile
-"
-
-scaffold_program() {
-  local target="$1" tpl="$base_dir/templates/project" rel src dst
-  # 旧版把 ZDOTDIR 放在 .vscode/shell：迁到 .agent/zsh。只搬不删：遇到目标已存在的文件保留两份并告警，
-  # 旧目录只在搬空后 rmdir（绝不 rm -rf，避免误删用户自建文件/符号链接）。
-  if [ -d "$target/.vscode/shell" ]; then
-    mkdir -p "$target/.agent/zsh"
-    for f in "$target/.vscode/shell"/* "$target/.vscode/shell"/.[!.]*; do
-      [ -e "$f" ] || continue
-      base="$(basename "$f")"
-      dst="$target/.agent/zsh/$base"
-      if [ -e "$dst" ]; then
-        echo "WARNING: $dst 已存在，保留旧的 $f 不动（手动核对后再删 .vscode/shell）。" >&2
-      else
-        mv "$f" "$dst"
-      fi
-    done
-    if rmdir "$target/.vscode/shell" 2>/dev/null; then
-      echo "agent: 已把 ZDOTDIR 目录从 .vscode/shell 迁到 .agent/zsh（用户文件已保留）；请同步 .vscode/settings.json 里的 ZDOTDIR。" >&2
-    else
-      echo "WARNING: .vscode/shell 里还有未迁移/冲突的文件，目录暂时保留；核对后手动删除。" >&2
-    fi
-  fi
-  for rel in $PROGRAM_FILES; do
-    src="$tpl/$rel"
-    dst="$target/$rel"
-    mkdir -p "$(dirname "$dst")"
-    cp "$src" "$dst"
-    case "$rel" in
-      .agent/up) chmod +x "$dst" ;;
-    esac
-  done
-  # 已废弃的程序文件：down 已并入 agent CLI（`agent down`）
-  if [ -e "$target/.agent/down" ]; then
-    rm -f "$target/.agent/down"
-    echo "agent: 已移除 $target/.agent/down（改用 agent down）。" >&2
-  fi
-}
-
-# 用户配置：项目自有，已存在就跳过（保留项目改动）；只在缺失时生成。
-scaffold_config() {
-  local target="$1" tpl="$base_dir/templates/project" project rel src dst
-  project="$(basename "$target")"
-  for rel in \
-    .agent/docker/Dockerfile .agent/docker/compose.yaml \
-    .agent/docker/post-create.sh .agent/docker/ready.sh \
-    .agent/docker/pi-plugins.conf; do
-    src="$tpl/$rel"
-    dst="$target/$rel"
-    if [ -e "$dst" ]; then
-      echo "WARNING: $dst 已存在，跳过。" >&2
-      continue
-    fi
-    mkdir -p "$(dirname "$dst")"
-    cp "$src" "$dst"
-    case "$rel" in
-      .agent/docker/post-create.sh|.agent/docker/ready.sh) chmod +x "$dst" ;;
-    esac
-  done
-
-  # project.env：不存在才生成（含 PROJECT 替换）；已存在保留项目参数。
-  dst="$target/.agent/docker/project.env"
-  if [ -e "$dst" ]; then
-    echo "WARNING: $dst 已存在，跳过。" >&2
-  else
-    mkdir -p "$(dirname "$dst")"
-    sed "s/__PROJECT__/$project/g" "$tpl/.agent/docker/project.env" > "$dst"
-  fi
-
-  # .agent/zsh/.zshrc：项目自有配置；不存在则建模板，存在但没接 hook 时幂等追加。
-  zshrc="$target/.agent/zsh/.zshrc"
-  hook_line='[[ -f "${${(%):-%x}:A:h}/.agent-base.zshrc" ]] && source "${${(%):-%x}:A:h}/.agent-base.zshrc"'
-  has_zshrc_hook() {
-    # 只认非注释行里的 .agent-base.zshrc（注释里提到不算已接入）
-    awk '!/^[[:space:]]*#/ && /\.agent-base\.zshrc/ { found = 1 } END { exit !found }' "$1"
-  }
-  if [ ! -e "$zshrc" ]; then
-    mkdir -p "$(dirname "$zshrc")"
-    cat > "$zshrc" <<EOF
-# agent-base：接入项目关联 zsh 配置（接回全局配置、挂容器入口命令与项目补全）。
-# 项目自有 zsh 配置写在这里；下面一行接入 agent-base 项目关联配置（勿删）。
-$hook_line
-EOF
-  elif ! has_zshrc_hook "$zshrc"; then
-    {
-      printf '\n# agent-base：接入项目关联 zsh 配置（接回全局配置、挂容器入口命令与项目补全）。\n'
-      printf '# 项目自有 zsh 配置写在这里；下面一行接入 agent-base 项目关联配置（勿删）。\n'
-      printf '%s\n' "$hook_line"
-    } >> "$zshrc"
-  fi
-
-  # .vscode/settings.json：项目自有；不存在则生成；已存在缺 ZDOTDIR/.agent/zsh 时尝试自动合并（保留其余设置）。
-  settings="$target/.vscode/settings.json"
-  if [ ! -e "$settings" ]; then
-    mkdir -p "$(dirname "$settings")"
-    cp "$tpl/.vscode/settings.json" "$settings"
-  elif ! grep -q '\.agent/zsh' "$settings"; then
-    merged=0
-    if command -v jq >/dev/null 2>&1 && jq -e . "$settings" >/dev/null 2>&1; then
-      tmp="$(mktemp "$settings.XXXXXX")"
-      if jq --slurpfile t "$tpl/.vscode/settings.json" '. * $t[0]' "$settings" > "$tmp" 2>/dev/null && mv "$tmp" "$settings"; then
-        merged=1
-      else
-        rm -f "$tmp"
-      fi
-    fi
-    if [ "$merged" -eq 1 ]; then
-      echo "agent: 已在 $settings 补上 ZDOTDIR → \${workspaceFolder}/.agent/zsh（原有设置保留）。" >&2
-    elif grep -q 'ZDOTDIR' "$settings"; then
-      echo "WARNING: $settings 里的 ZDOTDIR 未指向 \${workspaceFolder}/.agent/zsh，VS Code 终端不会加载项目 zsh 配置；请手动合并：" >&2
-      sed 's/^/  /' "$tpl/.vscode/settings.json" >&2
-    else
-      echo "WARNING: $settings 里没有 ZDOTDIR，VS Code 集成终端不会加载项目 .agent/zsh/.zshrc（需要 jq 才能自动合并）；请手动合并：" >&2
-      sed 's/^/  /' "$tpl/.vscode/settings.json" >&2
-    fi
-  fi
-}
+. "$here/lib/common.sh"
+. "$here/lib/config.sh"
+. "$here/lib/image.sh"
+. "$here/lib/container.sh"
+. "$here/lib/scaffold.sh"
+. "$here/lib/commands.sh"
 
 cmd="${1:-}"
 if [ "$#" -gt 0 ]; then shift; fi
 
-# ---- init：程序部分强制覆盖 + 用户配置缺失则生成（不依赖 docker）----
-if [ "$cmd" = "init" ]; then
-  target="${1:-$PWD}"
-  mkdir -p "$target"
-  target="$(cd "$target" && pwd)"
-  scaffold_program "$target"
-  scaffold_config "$target"
-  exit 0
-fi
-
 case "$cmd" in
-  up|down|update-tools) ;;
+  init)         cmd_init "${1:-$PWD}" ;;
+  up)           cmd_up ${1+"$@"} ;;
+  down)         cmd_down ;;
+  update-tools) cmd_update_tools ;;
   ""|-h|--help) usage; exit 0 ;;
-  *) echo "错误：未知子命令：$cmd（agent --help 看用法）" >&2; exit 1 ;;
+  *)            die "未知子命令：$cmd（agent --help 看用法）" ;;
 esac
-
-# ---- 项目配置 ----
-project_dir="${AGENT_PROJECT_DIR:-$PWD}"
-project_dir="$(cd "$project_dir" && pwd)"
-# 程序部分（.agent/up、shell、bootstrap.sh、README.md、.agent/zsh/.agent-base.zshrc/.zprofile）强制升级：
-# 每次 up 都覆盖为当前 agent-base 的最新版；用户配置（.agent/docker/*、.zshrc、settings.json）不动。
-if [ "$cmd" != "down" ]; then
-  scaffold_program "$project_dir"
-fi
-project_env="$project_dir/.agent/docker/project.env"
-if [ -f "$project_env" ]; then
-  . "$project_env"
-fi
-
-PROJECT="${PROJECT:-$(basename "$project_dir")}"
-CONTAINER="${CONTAINER:-${PROJECT}-pi}"
-COMPOSE_PROJECT="${PROJECT}-pi"
-PROJECT_IMAGE="${PROJECT}-dev:latest"
-BASE_IMAGE="${BASE_IMAGE:-agent-base:1}"
-REPO="/workspaces/${PROJECT}"
-ZDOTDIR="$REPO/.agent/zsh"
-COMPOSE_FILE="$project_dir/.agent/docker/compose.yaml"
-SHARED_CONFIG_DIR="$HOME/.agent-shared"
-export PROJECT CONTAINER COMPOSE_PROJECT BASE_IMAGE REPO ZDOTDIR
-export OMLX_BASE_URL="${OMLX_BASE_URL:-}"
-
-# ---- 0) 前置检查 ----
-if ! command -v docker >/dev/null 2>&1; then
-  echo "错误：未找到 docker。请先安装并启动 Docker Desktop。" >&2
-  exit 1
-fi
-if ! docker info >/dev/null 2>&1; then
-  echo "错误：docker 守护进程未运行。请启动 Docker Desktop 后重试。" >&2
-  exit 1
-fi
-if [ ! -f "$COMPOSE_FILE" ]; then
-  echo "错误：未找到 $COMPOSE_FILE（先用 agent init 或从模板复制）。" >&2
-  exit 1
-fi
-if docker compose version >/dev/null 2>&1; then
-  COMPOSE=(docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE")
-elif command -v docker-compose >/dev/null 2>&1; then
-  COMPOSE=(docker-compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE")
-else
-  echo "错误：未找到 docker compose（v2 插件或 v1 docker-compose 均可）。" >&2
-  exit 1
-fi
-
-if [ "$cmd" = "down" ]; then
-  exec "${COMPOSE[@]}" down
-fi
-
-# ---- 1) 宿主共享配置目录兜底（命名卷由 compose 声明并创建，按项目隔离）----
-ensure_shared_config() {
-  mkdir -p "$SHARED_CONFIG_DIR"
-}
-
-# ---- 2) base 镜像构建链：Dockerfile 变了才重建（标 rev 标签）----
-BASE_CHANGED=0
-base_rev() {
-  local dockerfile="$base_dir/image/Dockerfile"
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$dockerfile" | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$dockerfile" | awk '{print $1}'
-  else
-    echo "错误：需要 shasum 或 sha256sum 计算 base 镜像版本。" >&2
-    exit 1
-  fi
-}
-
-ensure_base_image() {
-  local want have old_id new_id
-  BASE_CHANGED=0
-  want="$(base_rev)"
-  have=""
-  if docker image inspect "$BASE_IMAGE" >/dev/null 2>&1; then
-    have="$(docker image inspect -f '{{index .Config.Labels "agent-base.rev"}}' "$BASE_IMAGE" 2>/dev/null || true)"
-  fi
-  if [ "$have" = "$want" ]; then
-    return 0
-  fi
-  old_id="$(docker image inspect -f '{{.Id}}' "$BASE_IMAGE" 2>/dev/null || true)"
-  docker build -t "$BASE_IMAGE" --label "agent-base.rev=$want" \
-    -f "$base_dir/image/Dockerfile" "$base_dir/image"
-  new_id="$(docker image inspect -f '{{.Id}}' "$BASE_IMAGE")"
-  if [ "$old_id" != "$new_id" ]; then
-    BASE_CHANGED=1
-  fi
-}
-
-DOCKER_EXEC=(docker exec -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT")
-
-ensure_tools_in_container() {
-  if "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/ensure-tools.sh --check >/dev/null 2>&1; then
-    :
-  else
-    "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/ensure-tools.sh
-  fi
-}
-
-# ---- 3) update-tools：只更新共享工具卷，不重建镜像 ----
-if [ "$cmd" = "update-tools" ]; then
-  ensure_base_image
-  ensure_shared_config
-  running="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || echo missing)"
-  if [ "$running" != "true" ]; then
-    "${COMPOSE[@]}" up -d
-  fi
-  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/ensure-tools.sh
-  exit 0
-fi
-
-# ---- 4) up：解析旗标 ----
-FORCE_BUILD=0
-FORCE_INIT=0
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --build|--rebuild) FORCE_BUILD=1; shift ;;
-    --init) FORCE_INIT=1; shift ;;
-    *) break ;;
-  esac
-done
-
-ensure_base_image
-
-RUNNING="$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || echo missing)"
-NEED_BUILD=0
-if [ "$FORCE_BUILD" -eq 1 ] || [ "$BASE_CHANGED" -eq 1 ]; then NEED_BUILD=1; fi
-if ! docker image inspect "$PROJECT_IMAGE" >/dev/null 2>&1; then NEED_BUILD=1; fi
-
-if [ "$FORCE_BUILD" -eq 0 ] && [ "$BASE_CHANGED" -eq 0 ] && [ "$RUNNING" = "true" ]; then
-  :
-else
-  ensure_shared_config
-  if [ "$NEED_BUILD" -eq 1 ]; then
-    "${COMPOSE[@]}" up -d --build
-  else
-    "${COMPOSE[@]}" up -d
-  fi
-fi
-
-# 共享工具卷里的 pi / herdr 版本跟随 versions.env（自动升级，不重建镜像）
-ensure_tools_in_container
-
-# ---- 5) 就绪检查（实测）→ 不齐就跑通用初始化 ----
-if [ "$FORCE_INIT" -eq 0 ] && \
-   "${DOCKER_EXEC[@]}" "$CONTAINER" sh -c '
-     [ -L "$HOME/.pi/agent" ] && [ -f "$HOME/.agent-init-done" ] || exit 1
-     if [ -f "$AGENT_REPO/.agent/docker/ready.sh" ]; then
-       cd "$AGENT_REPO" && bash .agent/docker/ready.sh
-     fi
-   ' 2>/dev/null; then
-  :
-else
-  "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/agent-base/scripts/post-create.sh
-fi
-
-# ---- 6) 等 herdr server 就绪 ----
-if ! "${DOCKER_EXEC[@]}" "$CONTAINER" sh -c '
-  command -v herdr >/dev/null 2>&1 || exit 0
-  i=0
-  while [ "$i" -lt 75 ]; do
-    herdr status 2>/dev/null | grep -q "status: running" && exit 0
-    sleep 0.2; i=$((i + 1))
-  done
-  exit 1
-' 2>/dev/null; then
-  echo "WARNING: herdr server 未在 15s 内就绪（attach 可能失败，可重试或查 docker logs）。" >&2
-fi
-
-# ---- 7) 进入容器 ----
-if [ "$#" -gt 0 ]; then
-  exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" -e "ZDOTDIR=$ZDOTDIR" \
-    -w "$REPO" "$CONTAINER" /bin/zsh -lc "$*"
-else
-  exec docker exec -it -e "AGENT_REPO=$REPO" -e "AGENT_PROJECT=$PROJECT" -e "ZDOTDIR=$ZDOTDIR" \
-    -w "$REPO" "$CONTAINER" /bin/zsh
-fi

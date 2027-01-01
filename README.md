@@ -47,8 +47,8 @@
 ## 目录内容
 
 - `image/Dockerfile` → base 镜像（Node + 系统 CLI + 用户 `pi` + zsh），只在基础系统变更时重建。
-- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/agent-base/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`。
-- `host/agent` → 宿主 CLI：base 镜像构建链、容器生命周期、体积/工具升级、`init` 脚手架。
+- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/agent-base/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`；`scripts/lib/common.sh` 是宿主与容器共用的函数库（`sha256_of` 等）。
+- `host/agent` → 宿主 CLI 薄分发器；逻辑在 `host/lib/`：`common.sh`（公共函数）、`config.sh`（项目配置/前置检查/compose 定位）、`image.sh`（base 镜像构建链）、`container.sh`（exec/工具升级/就绪检查/herdr/进容器）、`scaffold.sh`（程序部分与用户配置脚手架）、`commands.sh`（`init`/`up`/`down`/`update-tools` 实现）。
 - `host/shell` → 宿主 shell 函数（`agent` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
 - `templates/project/` → `agent init` 复制的项目脚手架。
 - `scripts/pi-plugins.conf` → Pi 插件**基础清单**（所有项目共用：pi-zh-cn / pi-omlx / pi-context-view）；其它插件由各项目在 `.agent/docker/pi-plugins.conf` 里自选。

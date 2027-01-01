@@ -10,6 +10,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 base_dir="$(cd "$script_dir/.." && pwd)"
 versions_file="$base_dir/versions.env"
+. "$script_dir/lib/common.sh"
 
 read_version() {
   local key="$1" default="$2" value
@@ -106,7 +107,7 @@ install_herdr() {
     echo "ERROR: 下载 herdr ${version} 失败。" >&2
     exit 1
   fi
-  actual="$(sha256sum "$tmp/herdr" | awk '{print $1}')"
+  actual="$(sha256_of "$tmp/herdr")"
   if [ "$actual" != "$sha" ]; then
     rm -rf "$tmp"
     echo "ERROR: herdr ${version} SHA-256 校验失败。" >&2
