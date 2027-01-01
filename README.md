@@ -84,9 +84,9 @@
 
 ## 注意事项
 
-- **生命周期**：容器主进程是 `scripts/entrypoint.sh` 的看护循环（永不退出）——`pi` 是 herdr pane 里的子进程，**pi 退出不会让容器退出**，空闲 5s 内会被自动重开；herdr server 挂了会被重新拉起；共享工具装不上也会周期重试。容器本身若被停止/重建，靠 compose 的 `restart: unless-stopped` 自动拉起，重启后入口同样自动回到「herdr + pi」就绪状态（`agent up` 也会顺手补齐）。
-- 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr + pi。
-- 升级 pi/herdr 后，正在运行的 pi 进程需要退出重进（或杀掉后等看护循环自动重开）；herdr server 由容器入口看护，退出后会被自动重启。
+- **生命周期**：容器主进程是 `scripts/entrypoint.sh` 的看护循环（永不退出）——它只保活 **herdr server** 与共享工具（`pi` 退出不会让容器退出）。**pi 懒启动**：容器启动不开 pi，按需时再起——宿主 `herdr` 命令 attach 前会自动 `ensure-pi`（保证 pane 里有 pi），`pi` 命令直接开 pi。容器若被停止/重建，compose 的 `restart: unless-stopped` 会拉起。
+- 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr。
+- 升级 pi/herdr 后，正在运行的 pi 进程退出重进即可；herdr server 由容器入口看护，退出后会被自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
 - 宿主没有 `~/.gitconfig` 时删掉 compose.yaml 里对应的那行只读挂载。
 - 不要从某个项目的集成终端里启动 VS Code（`code <别的目录>`）：`ZDOTDIR` 会被继承进 VS Code 进程，之后所有窗口的终端都加载那个项目的 `.agent/zsh`（表现是串项目、报旧脚手架错误）。彻底退出 VS Code 后从 Dock/Finder 重开即可。

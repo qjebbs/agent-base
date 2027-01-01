@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# scripts/entrypoint.sh：容器入口生命周期（看护 herdr/pi、pi 退出后自动重开、工具失败重试不退出）
+# scripts/entrypoint.sh：容器入口生命周期
+#   - pi 懒启动：只保活 herdr server，不自动开 pi（pi 缺席/退出都不重开）
+#   - 工具安装失败：告警并重试，容器主进程不退出
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
@@ -8,11 +10,10 @@ if ! command -v jq >/dev/null 2>&1; then
   skip_suite "scripts/entrypoint.sh" "未安装 jq"
 fi
 
-start_suite "scripts/entrypoint.sh：看护 herdr/pi 生命周期"
+start_suite "scripts/entrypoint.sh：看护 herdr（pi 懒启动）"
 start_tmp
 
-# 假 herdr：status 报 running；agent list 由 HERDR_NO_AGENT 标志文件控制（模拟 pi 退出）；
-# agent start 成功并记日志；其余给最小合法 JSON。
+# ---- 夹具：假 herdr / 假 pi / 已初始化完成的 HOME ----
 cat > "$tests_tmp/herdr-stub" <<'SHIM'
 #!/usr/bin/env bash
 printf 'herdr %s\n' "$*" >> "${HERDR_LOG:?}"
@@ -48,64 +49,76 @@ exit 0
 SHIM
 chmod +x "$tests_tmp/home/.local/bin/pi"
 
-# 初始化完成标记（pi 的 agent 目录链接 + post-create 标记）
-mkdir -p "$tests_tmp/home/.agent-data/pi-agent"
-mkdir -p "$tests_tmp/home/.pi"
+# 已初始化：pi 的 agent 目录链接 + post-create 标记
+mkdir -p "$tests_tmp/home/.agent-data/pi-agent" "$tests_tmp/home/.pi"
 ln -s "$tests_tmp/home/.agent-data/pi-agent" "$tests_tmp/home/.pi/agent"
 touch "$tests_tmp/home/.agent-init-done"
 
 proj="$tests_tmp/proj"
 mkdir -p "$proj"
-herdr_log="$tests_tmp/herdr.log"
-: > "$herdr_log"
+
 no_agent="$tests_tmp/no-agent"
 out_file="$tests_tmp/entrypoint.log"
+herdr_log="$tests_tmp/herdr.log"
 
-env HOME="$tests_tmp/home" AGENT_REPO="$proj" AGENT_PROJECT=tproj \
-  PATH="$tests_tmp/bin:$PATH" \
-  HERDR_LOG="$herdr_log" HERDR_NO_AGENT="$no_agent" \
-  PI_VERSION=1.12.0 HERDR_VERSION=0.9.5 AGENT_WATCH_INTERVAL=1 \
-  bash "$repo_dir/scripts/entrypoint.sh" > "$out_file" 2>&1 &
-ep_pid=$!
+start_entrypoint() { # <home> <out_file> <herdr_log>
+  : > "$3"
+  env HOME="$1" AGENT_REPO="$proj" AGENT_PROJECT=tproj \
+    PATH="$tests_tmp/bin:$PATH" \
+    HERDR_LOG="$3" HERDR_NO_AGENT="$no_agent" \
+    PI_VERSION=1.12.0 HERDR_VERSION=0.9.5 AGENT_WATCH_INTERVAL=1 \
+    bash "$repo_dir/scripts/entrypoint.sh" > "$2" 2>&1 &
+  ep_pid=$!
+}
 
-# 等它跑起来（最多 10s）
-i=0
-while [ "$i" -lt 20 ]; do
-  grep -q "agent list" "$herdr_log" 2>/dev/null && break
-  sleep 0.5
-  i=$((i + 1))
-done
+wait_for() { # <文件> <needle> [最多轮数（0.5s/轮）]
+  local f="$1" needle="$2" max="${3:-20}" i=0
+  while [ "$i" -lt "$max" ]; do
+    grep -qF -- "$needle" "$f" 2>/dev/null && return 0
+    sleep 0.5
+    i=$((i + 1))
+  done
+  return 1
+}
 
-# ---- 1) 看护循环在跑且容器主进程不退出 ----
+stop_entrypoint() {
+  kill "$ep_pid" 2>/dev/null || true
+  wait "$ep_pid" 2>/dev/null || true
+}
+
+# ======== 1) 看护循环保活 herdr，不启 pi ========
+start_entrypoint "$tests_tmp/home" "$out_file" "$herdr_log"
+wait_for "$herdr_log" "herdr status"
 if kill -0 "$ep_pid" 2>/dev/null; then
   pass "entrypoint 保持运行（不退出）"
 else
   fail "entrypoint 保持运行（不退出）" "$(cat "$out_file" 2>/dev/null)"
 fi
-assert_grep "herdr status" "$herdr_log" "启动后查询 herdr server 状态"
+sleep 2
+assert_not_grep "agent start" "$herdr_log" "容器启动不自动开 pi（懒启动）"
+assert_not_grep "agent list" "$herdr_log" "看护循环不查 pi agent"
 
-# ---- 2) 已有 pi → 不重复起 agent ----
-assert_not_grep "agent start" "$herdr_log" "已有 pi agent 时不重复启动"
-
-# ---- 3) 模拟 pi 退出（agent list 变空）→ 自动重开 pi ----
+# 模拟「pi 不存在 / 退出」：不自动重开，容器继续跑
 : > "$no_agent"
-i=0
-while [ "$i" -lt 20 ]; do
-  grep -q "agent start" "$herdr_log" 2>/dev/null && break
-  sleep 0.5
-  i=$((i + 1))
-done
-assert_grep "agent start pi" "$herdr_log" "pi 退出后自动重新启动"
+sleep 2
+assert_not_grep "agent start" "$herdr_log" "pi 缺席时不自动开 pi"
 if kill -0 "$ep_pid" 2>/dev/null; then
-  pass "pi 退出后容器主进程仍在运行"
+  pass "herdr 保活循环持续运行"
 else
-  fail "pi 退出后容器主进程仍在运行" "$(cat "$out_file" 2>/dev/null)"
+  fail "herdr 保活循环持续运行" "$(cat "$out_file" 2>/dev/null)"
 fi
+n1="$(count_of 'herdr status' "$herdr_log")"
+sleep 2
+n2="$(count_of 'herdr status' "$herdr_log")"
+if [ "$n2" -gt "$n1" ]; then
+  pass "看护循环按间隔轮询 herdr server"
+else
+  fail "看护循环按间隔轮询 herdr server" "status 调用次数未增加：$n1 → $n2"
+fi
+stop_entrypoint
+rm -f "$no_agent"
 
-kill "$ep_pid" 2>/dev/null || true
-wait "$ep_pid" 2>/dev/null || true
-
-# ---- 4) 工具装不上：入口告警并重试，不退出容器 ----
+# ======== 2) 工具装不上：告警并重试，不退出容器 ========
 home2="$tests_tmp/home2"
 mkdir -p "$home2" "$tests_tmp/bin2"
 cat > "$tests_tmp/bin2/npm" <<'SHIM'
@@ -121,7 +134,7 @@ env -u PI_VERSION -u HERDR_VERSION HOME="$home2" AGENT_REPO="$proj" AGENT_PROJEC
 ep2=$!
 i=0
 while [ "$i" -lt 20 ]; do
-  grep -q "工具安装失败" "$out2" 2>/dev/null && break
+  grep -qF "工具安装失败" "$out2" 2>/dev/null && break
   sleep 0.5
   i=$((i + 1))
 done
