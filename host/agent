@@ -85,15 +85,21 @@ scaffold_config() {
   # .vscode/shell/.zshrc：项目自有配置；不存在则建模板，存在但没接 hook 时幂等追加。
   zshrc="$target/.vscode/shell/.zshrc"
   hook_line='[[ -f "${${(%):-%x}:A:h}/.agent-base.zshrc" ]] && source "${${(%):-%x}:A:h}/.agent-base.zshrc"'
+  has_zshrc_hook() {
+    # 只认非注释行里的 .agent-base.zshrc（注释里提到不算已接入）
+    awk '!/^[[:space:]]*#/ && /\.agent-base\.zshrc/ { found = 1 } END { exit !found }' "$1"
+  }
   if [ ! -e "$zshrc" ]; then
     mkdir -p "$(dirname "$zshrc")"
     cat > "$zshrc" <<EOF
+# agent-base：接入项目关联 zsh 配置（接回全局配置、挂容器入口命令与项目补全）。
 # 项目自有 zsh 配置写在这里；下面一行接入 agent-base 项目关联配置（勿删）。
 $hook_line
 EOF
-  elif ! grep -qF '.agent-base.zshrc' "$zshrc"; then
+  elif ! has_zshrc_hook "$zshrc"; then
     {
-      printf '\n# agent-base: 接入项目关联 zsh 配置（agent init 添加；勿重复追加）\n'
+      printf '\n# agent-base：接入项目关联 zsh 配置（接回全局配置、挂容器入口命令与项目补全）。\n'
+      printf '# 项目自有 zsh 配置写在这里；下面一行接入 agent-base 项目关联配置（勿删）。\n'
       printf '%s\n' "$hook_line"
     } >> "$zshrc"
   fi
