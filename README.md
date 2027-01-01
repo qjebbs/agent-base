@@ -69,6 +69,18 @@
 - 宿主脚本用 bash（兼容 macOS 自带 bash 3.2：不用 `declare -A`/`mapfile`/`${v,,}` 等 4+ 特性）；`.agent/zsh/*` 与 `.agent/shell` 只支持 zsh（用 `ZDOTDIR` 机制，bash 无对应机制）。
 - bash 用户：不提供自动加载（试过 `bash --rcfile` 的 `agent-bash` profile，体验与 zsh 不一致，已摹弃）；直接用 `./.agent/up` 进容器即可。
 
+## 测试
+
+- 跑全部：`bash tests/run.sh`；按文件名子串过滤：`bash tests/run.sh zsh`。
+- 用例：
+  - `test-cli.sh`：`agent init` 脚手架、程序部分强制刷新 / 用户配置保留、`.zshrc` hook 幂等、`settings.json` 合并、`.vscode/shell` 迁移（含冲突保留）、`.agent/down` 清理
+  - `test-host-shell.sh`：项目根识别（`project.env` / `.agent/up`）、bash + zsh、`agent` 函数
+  - `test-bootstrap.sh`：`agent_base_resolve` 优先级、`--clone` 自举（本地 git 仓库模拟远端）、`.agent/up` 转交 CLI
+  - `test-zsh-rc.sh`：`ZDOTDIR` 接回优先级（`AGENT_USER_ZDOTDIR` / `USER_ZDOTDIR` / `~/.zshenv` / `$HOME`）、幂等、`.zprofile`
+  - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 增删语义、`init-user-data` 链接与 `--force` 迁移
+  - `test-host-lifecycle.sh`：假 docker 验证 `up` / `down` / `update-tools` 调用编排与缓存判断
+- 设计：纯 bash（兼容 macOS 自带 bash 3.2）；每个用例用 `mktemp` 沙箱 + 假 HOME / 假 docker / 假 pi，不碰真实环境和 docker；缺 `git` / `jq` / `zsh` 时相关断言自动跳过（退出码 77）。
+
 ## 注意事项
 
 - 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr + pi。
