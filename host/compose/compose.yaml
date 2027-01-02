@@ -32,8 +32,8 @@ services:
     environment:
       PI_BOX_PROJECT: ${PROJECT}
       PI_BOX_REPO: /workspaces/${PROJECT}
-      HOST_ALIAS: host.docker.internal
-      OMLX_BASE_URL: ${OMLX_BASE_URL:-http://host.docker.internal:8000/v1}
+      # omlx 服务根地址（不含 /v1；插件会自行拼 /v1）。默认指向宿主机，可改局域网其它设备。
+      OMLX_BASE_URL: ${OMLX_BASE_URL:-http://host.docker.internal:8000}
       TZ: ${TZ:-Asia/Shanghai}
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -22,6 +22,7 @@ load_project_config() {
   SHARED_CONFIG_DIR="$HOME/.pi-box-shared"
   export PROJECT CONTAINER COMPOSE_PROJECT BASE_IMAGE REPO PROJECT_DIR="$project_dir"
   export OMLX_BASE_URL="${OMLX_BASE_URL:-}"
+  export TZ="${TZ:-}"
   export PI_BOX_PROJECT_DIR="$project_dir"
   # compose 定义指纹（image.sh 的 project_compose_rev），注入内置 compose 的 container label
   export PI_BOX_COMPOSE_REV="$(project_compose_rev 2>/dev/null || true)"

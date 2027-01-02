@@ -36,6 +36,34 @@ assert_no_file "$proj/.pi-box/zsh" "不再生成 .pi-box/zsh"
 assert_grep "PROJECT=proj" "$proj/.pi-box/docker/project.env" "project.env 含 PROJECT=<目录名>"
 assert_no_file "$proj/.pi-box/docker/compose.yaml" "不再生成 compose.yaml（compose 内置在 pi-box）"
 
+# ---- 2b) project.env 模板必须列出所有可配置变量（从代码自动推导，不手工维护清单）----
+# 可配置变量来源：
+#   1) host/lib/config.sh 里以 ${VAR:-默认值} 形式自引用的变量
+#   2) .pi-box/setup 用 pibox_env_val 从 project.env 读取的变量
+env_tpl="$repo_dir/templates/project/.pi-box/docker/project.env"
+env_vars="$(
+  {
+    sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)="\$\{\2:-.*/\2/p' "$repo_dir/host/lib/config.sh"
+    grep -oE 'pibox_env_val "[^"]*" [A-Za-z_][A-Za-z0-9_]*' "$repo_dir/templates/project/.pi-box/setup" \
+      | awk '{print $NF}'
+  } | sort -u
+)"
+if [ -z "$env_vars" ]; then
+  fail "project.env 模板覆盖所有可配置变量" "未能从代码推导出可配置变量清单"
+else
+  missing=""
+  for var in $env_vars; do
+    if ! grep -Eq "^[[:space:]]*(#[[:space:]]*)?${var}=" "$env_tpl"; then
+      missing="$missing $var"
+    fi
+  done
+  if [ -z "$missing" ]; then
+    pass "project.env 模板列出所有可配置变量（$(printf '%s' "$env_vars" | tr '\n' ' ' | sed 's/ *$//')）"
+  else
+    fail "project.env 模板列出所有可配置变量" "模板缺少:$missing"
+  fi
+fi
+
 # ---- 3) 程序部分强制刷新、用户配置保留 ----
 printf '# my docker\n' >> "$proj/.pi-box/docker/Dockerfile"
 printf "# my extra\n" >> "$proj/.pi-box/docker/compose.extra.yml"
