@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# host/shell：项目根识别（.pi-box/setup 或 .pi-box/docker/project.env）与 pibox/zsh/pi/herdr 函数装载
+# host/shell：项目根识别（.pi-box/setup 或 .pi-box/project.env）与 pibox/zsh/pi/herdr 函数装载
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
@@ -9,7 +9,7 @@ start_tmp
 shell_file="$repo_dir/host/shell"
 proj="$tests_tmp/proj"
 mkdir -p "$proj/.pi-box/docker" "$proj/a/b/c"
-printf 'PROJECT=proj\n' > "$proj/.pi-box/docker/project.env"
+printf 'PROJECT=proj\n' > "$proj/.pi-box/project.env"
 
 # ---- bash 下识别项目根（只有 project.env，没有 .pi-box/setup）----
 out="$(bash -c "source '$shell_file'; cd '$proj/a/b/c' && _pibox_find_project" 2>&1)"

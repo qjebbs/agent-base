@@ -23,24 +23,24 @@ bash "$agent" init "$proj" >/dev/null 2>&1
 assert_eq 0 "$?" "init 退出码 0"
 for f in \
   .pi-box/README.md .pi-box/setup \
-  .pi-box/docker/Dockerfile .pi-box/docker/compose.extra.yml .pi-box/docker/project.env \
-  .pi-box/docker/pi-plugins.conf .pi-box/docker/post-create.sh .pi-box/docker/ready.sh; do
+  .pi-box/Dockerfile .pi-box/compose.extra.yml .pi-box/project.env \
+  .pi-box/pi-plugins.conf .pi-box/post-create.sh .pi-box/ready.sh; do
   assert_file "$proj/$f" "init 生成 $f"
 done
 assert_exec "$proj/.pi-box/setup" ".pi-box/setup 可执行"
-assert_exec "$proj/.pi-box/docker/post-create.sh" "post-create.sh 可执行"
-assert_exec "$proj/.pi-box/docker/ready.sh" "ready.sh 可执行"
+assert_exec "$proj/.pi-box/post-create.sh" "post-create.sh 可执行"
+assert_exec "$proj/.pi-box/ready.sh" "ready.sh 可执行"
 assert_no_file "$proj/.vscode" "不再生成 .vscode/"
 assert_no_file "$proj/.pi-box/zsh" "不再生成 .pi-box/zsh"
 
-assert_grep "PROJECT=proj" "$proj/.pi-box/docker/project.env" "project.env 含 PROJECT=<目录名>"
-assert_no_file "$proj/.pi-box/docker/compose.yaml" "不再生成 compose.yaml（compose 内置在 pi-box）"
+assert_grep "PROJECT=proj" "$proj/.pi-box/project.env" "project.env 含 PROJECT=<目录名>"
+assert_no_file "$proj/.pi-box/compose.yaml" "不再生成 compose.yaml（compose 内置在 pi-box）"
 
 # ---- 2b) project.env 模板必须列出所有可配置变量（从代码自动推导，不手工维护清单）----
 # 可配置变量来源：
 #   1) host/lib/config.sh 里以 ${VAR:-默认值} 形式自引用的变量
 #   2) .pi-box/setup 用 pibox_env_val 从 project.env 读取的变量
-env_tpl="$repo_dir/templates/project/.pi-box/docker/project.env"
+env_tpl="$repo_dir/templates/project/.pi-box/project.env"
 env_vars="$(
   {
     sed -nE 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)="\$\{\2:-.*/\2/p' "$repo_dir/host/lib/config.sh"
@@ -65,12 +65,12 @@ else
 fi
 
 # ---- 3) 程序部分强制刷新、用户配置保留 ----
-printf '# my docker\n' >> "$proj/.pi-box/docker/Dockerfile"
-printf "# my extra\n" >> "$proj/.pi-box/docker/compose.extra.yml"
+printf '# my docker\n' >> "$proj/.pi-box/Dockerfile"
+printf "# my extra\n" >> "$proj/.pi-box/compose.extra.yml"
 printf '# corrupted\n' > "$proj/.pi-box/setup"
 bash "$agent" init "$proj" >/dev/null 2>&1
-assert_grep "# my docker" "$proj/.pi-box/docker/Dockerfile" "用户配置 Dockerfile 保留"
-assert_grep "# my extra" "$proj/.pi-box/docker/compose.extra.yml" "用户配置 compose.extra.yml 保留"
+assert_grep "# my docker" "$proj/.pi-box/Dockerfile" "用户配置 Dockerfile 保留"
+assert_grep "# my extra" "$proj/.pi-box/compose.extra.yml" "用户配置 compose.extra.yml 保留"
 assert_not_grep "# corrupted" "$proj/.pi-box/setup" "程序文件 .pi-box/setup 被强制刷新"
 
 # ---- 4) init 不创建 compose.yaml（内置 compose 由 pi-box 提供）----

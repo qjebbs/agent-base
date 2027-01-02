@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 程序文件（pi-box 维护，勿手改）：pibox init / pibox up 会强制覆盖为最新版。
-# 一次性自举：确保本机有 pi-box（没有就按 .pi-box/docker/project.env 的 PI_BOX_URL 克隆），
+# 一次性自举：确保本机有 pi-box（没有就按 .pi-box/project.env 的 PI_BOX_URL 克隆），
 # 报成功并打印下一步；不启动容器、不进 shell——之后用 pibox / pi / herdr 命令。
 #
 # 解析顺序（第一个存在 host/pibox 的胜出）：
-#   1) 项目 .pi-box/docker/project.env 里的 PI_BOX_HOME（项目特例）
+#   1) 项目 .pi-box/project.env 里的 PI_BOX_HOME（项目特例）
 #   2) $HOME/.pi-box
 #   3) 都没有则按 PI_BOX_URL（环境变量或 project.env）clone 到 clone 目标
 # clone 目标：project.env 的 PI_BOX_HOME → $HOME/.pi-box
@@ -17,7 +17,7 @@ pibox_ok() { [ -f "$1/host/pibox" ]; }
 
 # 从 project.env 取一个 KEY=VALUE 的值（去掉引号与首尾空白）；没有则输出空
 pibox_env_val() {
-  local f="$1/.pi-box/docker/project.env"
+  local f="$1/.pi-box/project.env"
   [ -f "$f" ] || return 0
   grep -E "^[[:space:]]*$2=" "$f" 2>/dev/null | tail -n 1 | cut -d= -f2- \
     | tr -d "\"'" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' || true
@@ -43,7 +43,7 @@ if [ -z "$base" ]; then
   dest="${base_env:-$HOME/.pi-box}"
   url="$(pibox_url "$project")"
   if [ -z "$url" ]; then
-    echo "错误：找不到 pi-box（${dest}）。请在 .pi-box/docker/project.env 里写 PI_BOX_URL（跑 .pi-box/setup 会自动克隆），" >&2
+    echo "错误：找不到 pi-box（${dest}）。请在 .pi-box/project.env 里写 PI_BOX_URL（跑 .pi-box/setup 会自动克隆），" >&2
     echo "      或在其中写 PI_BOX_HOME 指向已有仓库。" >&2
     exit 1
   fi

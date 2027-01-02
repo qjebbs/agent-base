@@ -1,7 +1,7 @@
 # 项目开发容器（pi-box 内置 compose，由 pi-box 维护、随 pi-box 一起升级，勿改）。
-# 项目自有扩展写在自己的 .pi-box/docker/compose.extra.yml（通常只加挂载/环境变量），
+# 项目自有扩展写在自己的 .pi-box/compose.extra.yml（通常只加挂载/环境变量），
 # pibox 调 compose 时总是两个 -f 组合：
-#   -f <pi-box>/host/compose/compose.yaml -f <项目>/.pi-box/docker/compose.extra.yml（存在时）
+#   -f <pi-box>/host/compose/compose.yaml -f <项目>/.pi-box/compose.extra.yml（存在时）
 # 本文件不在项目目录里，路径一律相对项目根（PROJECT_DIR）写，不能依赖文件所在目录。
 # （compose 的相对路径都相对第一个 -f 所在目录解析，即 host/compose/，所以挂载源一律写 ${PROJECT_DIR}/${HOME} 这类绝对变量。）
 # 变量由 CLI 导出：PROJECT / BASE_IMAGE / PI_BOX_HOME / PROJECT_DIR（宿主项目根，构建 context）/ HOME。
@@ -10,7 +10,7 @@ services:
     image: ${PROJECT}-dev:latest
     build:
       context: ${PROJECT_DIR}
-      dockerfile: .pi-box/docker/Dockerfile
+      dockerfile: .pi-box/Dockerfile
       args:
         BASE_IMAGE: ${BASE_IMAGE}
     container_name: ${PROJECT}-pi

@@ -88,7 +88,7 @@ else
     printf 'npm:proj-x   # 行尾注释\n'
     printf 'npm:proj-y\n'
     printf 'npm:base-a\n'
-  } > "$proj/.pi-box/docker/pi-plugins.conf"
+  } > "$proj/.pi-box/pi-plugins.conf"
   agentdir="$tests_tmp/pi-agent"
   mkdir -p "$agentdir" "$tests_tmp/pbin"
   printf '{"packages":["npm:base-a","npm:old-plugin"]}\n' > "$agentdir/settings.json"

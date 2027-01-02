@@ -23,9 +23,9 @@ scaffold_config() {
   local target="$1" tpl="$base_dir/templates/project" project rel src dst
   project="$(basename "$target")"
   for rel in \
-    .pi-box/docker/Dockerfile .pi-box/docker/compose.extra.yml \
-    .pi-box/docker/post-create.sh .pi-box/docker/ready.sh \
-    .pi-box/docker/pi-plugins.conf; do
+    .pi-box/Dockerfile .pi-box/compose.extra.yml \
+    .pi-box/post-create.sh .pi-box/ready.sh \
+    .pi-box/pi-plugins.conf; do
     src="$tpl/$rel"
     dst="$target/$rel"
     if [ -e "$dst" ]; then
@@ -35,16 +35,16 @@ scaffold_config() {
     mkdir -p "$(dirname "$dst")"
     cp "$src" "$dst"
     case "$rel" in
-      .pi-box/docker/post-create.sh|.pi-box/docker/ready.sh) chmod +x "$dst" ;;
+      .pi-box/post-create.sh|.pi-box/ready.sh) chmod +x "$dst" ;;
     esac
   done
 
   # project.env：不存在才生成（含 PROJECT 替换）；已存在保留项目参数。
-  dst="$target/.pi-box/docker/project.env"
+  dst="$target/.pi-box/project.env"
   if [ -e "$dst" ]; then
     echo "WARNING: $dst 已存在，跳过。" >&2
   else
     mkdir -p "$(dirname "$dst")"
-    sed "s/__PROJECT__/$project/g" "$tpl/.pi-box/docker/project.env" > "$dst"
+    sed "s/__PROJECT__/$project/g" "$tpl/.pi-box/project.env" > "$dst"
   fi
 }

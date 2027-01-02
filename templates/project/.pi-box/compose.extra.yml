@@ -1,7 +1,7 @@
 # 项目自有 compose 扩展（pibox init 不覆盖，可自由修改）。
 # 内置的容器定义（镜像/卷/环境/命令）在 pi-box 仓库 host/compose/compose.yaml，随 pi-box 升级；
 # pibox 调 compose 时总是两个 -f 组合（本文件存在时）：
-#   -f <pi-box>/host/compose/compose.yaml -f .pi-box/docker/compose.extra.yml
+#   -f <pi-box>/host/compose/compose.yaml -f .pi-box/compose.extra.yml
 # 所以这里只写「增量」：给 dev 服务追加挂载、环境变量、端口等，不要重复内置内容。
 #
 # 变量由 CLI 导出：PROJECT / BASE_IMAGE / PI_BOX_HOME / PROJECT_DIR（宿主项目根，可写 `${PROJECT_DIR}/...`）/ HOME。

@@ -1,11 +1,11 @@
-# 项目配置与前置检查：读取 .pi-box/docker/project.env、导出 compose 需要的变量、定位 compose 命令。
+# 项目配置与前置检查：读取 .pi-box/project.env、导出 compose 需要的变量、定位 compose 命令。
 # 结果通过全局变量暴露给其它 lib：project_dir / PROJECT / CONTAINER / COMPOSE_PROJECT /
 # PROJECT_IMAGE / BASE_IMAGE / REPO / COMPOSE_FILE / COMPOSE_EXTRA_FILE / SHARED_CONFIG_DIR / COMPOSE（数组）。
 
 load_project_config() {
   project_dir="${PI_BOX_PROJECT_DIR:-$PWD}"
   project_dir="$(cd "$project_dir" && pwd)"
-  local project_env="$project_dir/.pi-box/docker/project.env"
+  local project_env="$project_dir/.pi-box/project.env"
   if [ -f "$project_env" ]; then
     . "$project_env"
   fi
@@ -18,7 +18,7 @@ load_project_config() {
   REPO="/workspaces/${PROJECT}"
   # 内置 compose（随 pi-box 升级，勿改项目内副本）+ 可选的项目扩展 compose.extra.yml
   COMPOSE_FILE="$base_dir/host/compose/compose.yaml"
-  COMPOSE_EXTRA_FILE="$project_dir/.pi-box/docker/compose.extra.yml"
+  COMPOSE_EXTRA_FILE="$project_dir/.pi-box/compose.extra.yml"
   SHARED_CONFIG_DIR="$HOME/.pi-box-shared"
   export PROJECT CONTAINER COMPOSE_PROJECT BASE_IMAGE REPO PROJECT_DIR="$project_dir"
   export OMLX_BASE_URL="${OMLX_BASE_URL:-}"
@@ -32,9 +32,9 @@ require_docker() {
   command -v docker >/dev/null 2>&1 || die "未找到 docker。请先安装并启动 Docker Desktop。"
   docker info >/dev/null 2>&1 || die "docker 守护进程未运行。请启动 Docker Desktop 后重试。"
   [ -f "$COMPOSE_FILE" ] || die "未找到内置 compose：${COMPOSE_FILE}（pi-box 仓库不完整）。"
-  if [ -f "$project_dir/.pi-box/docker/compose.yaml" ]; then
-    die "$project_dir/.pi-box/docker/compose.yaml 已废弃（内置化后不再读取，避免覆盖内置定义）；" \
-        "请把项目自定义内容（通常只是一两个挂载）迁到 .pi-box/docker/compose.extra.yml，然后删除 compose.yaml。"
+  if [ -f "$project_dir/.pi-box/compose.yaml" ]; then
+    die "$project_dir/.pi-box/compose.yaml 已废弃（内置化后不再读取，避免覆盖内置定义）；" \
+        "请把项目自定义内容（通常只是一两个挂载）迁到 .pi-box/compose.extra.yml，然后删除 compose.yaml。"
   fi
 }
 

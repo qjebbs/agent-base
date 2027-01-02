@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 容器通用初始化：卷属主 → 共享工具 → 用户数据/共享模型配置 → Pi 插件 → 项目钩子 → 完成标记。
 # 由宿主 `pibox up` / `pibox zsh` 在就绪检查失败时（或 --init）通过 docker exec 调用；entrypoint 等本脚本的完成标记。
-# 项目钩子：$PI_BOX_REPO/.pi-box/docker/post-create.sh（如 uv sync / go mod download），失败则不写标记。
+# 项目钩子：$PI_BOX_REPO/.pi-box/post-create.sh（如 uv sync / go mod download），失败则不写标记。
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,7 +35,7 @@ bash "$script_dir/sync-pi-plugins.sh" \
     || echo "WARNING: Pi 插件同步未全部成功（明细见上）。" >&2
 
 # ---- 5) 项目钩子（语言依赖同步；失败必须中止，不写完成标记）----
-hook="$REPO/.pi-box/docker/post-create.sh"
+hook="$REPO/.pi-box/post-create.sh"
 if [ -f "$hook" ]; then
   ( cd "$REPO" && bash "$hook" ) || {
     echo "ERROR: 项目 post-create 钩子失败：$hook" >&2

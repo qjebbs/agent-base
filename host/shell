@@ -1,5 +1,5 @@
 # 宿主 shell 函数（zsh / bash）：pibox / zsh / pi / herdr。
-# 在宿主 ~/.zshrc 里 source 一次即可；函数按当前目录向上找含 .pi-box/setup 或 .pi-box/docker/project.env 的项目根，
+# 在宿主 ~/.zshrc 里 source 一次即可；函数按当前目录向上找含 .pi-box/setup 或 .pi-box/project.env 的项目根，
 # 多项目同时开互不覆盖（宿主 ~/.zshrc 里 source 本文件即可）。
 
 if [ -n "${ZSH_VERSION:-}" ]; then
@@ -12,8 +12,8 @@ _pibox_cli="$_pibox_host_dir/pibox"
 _pibox_find_project() {
   local d="$PWD"
   while [ -n "$d" ] && [ "$d" != "/" ]; do
-    # 项目根认这两个标记：.pi-box/setup（自举入口）或 .pi-box/docker/project.env
-    if [ -f "$d/.pi-box/setup" ] || [ -f "$d/.pi-box/docker/project.env" ]; then
+    # 项目根认这两个标记：.pi-box/setup（自举入口）或 .pi-box/project.env
+    if [ -f "$d/.pi-box/setup" ] || [ -f "$d/.pi-box/project.env" ]; then
       printf '%s\n' "$d"
       return 0
     fi

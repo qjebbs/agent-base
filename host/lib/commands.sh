@@ -57,7 +57,7 @@ ensure_stack() {
 
   load_project_config
   # 程序部分（.pi-box/setup、README.md）每次 up/zsh 都强制覆盖为当前 pi-box 的最新版；
-  # 用户配置（.pi-box/docker/*）不动。
+  # 用户配置（.pi-box/*）不动。
   scaffold_program "$project_dir"
   require_docker
   resolve_compose

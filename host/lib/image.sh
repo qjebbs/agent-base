@@ -37,7 +37,7 @@ project_compose_rev() {
   local f sum=""
   for f in \
     "$COMPOSE_FILE" \
-    "$project_dir/.pi-box/docker/Dockerfile" \
+    "$project_dir/.pi-box/Dockerfile" \
     "$COMPOSE_EXTRA_FILE"; do
     [ -f "$f" ] || continue
     sum="$sum$f:$(sha256_of "$f")

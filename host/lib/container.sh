@@ -23,8 +23,8 @@ ensure_initialized() {
   if [ "$force_init" -eq 0 ] && \
      "${DOCKER_EXEC[@]}" "$CONTAINER" sh -c '
        [ -L "$HOME/.pi/agent" ] && [ -f "$HOME/.pi-box-init-done" ] || exit 1
-       if [ -f "$PI_BOX_REPO/.pi-box/docker/ready.sh" ]; then
-         cd "$PI_BOX_REPO" && bash .pi-box/docker/ready.sh
+       if [ -f "$PI_BOX_REPO/.pi-box/ready.sh" ]; then
+         cd "$PI_BOX_REPO" && bash .pi-box/ready.sh
        fi
      ' 2>/dev/null; then
     return 0

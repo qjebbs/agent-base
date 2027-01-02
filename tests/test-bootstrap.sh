@@ -22,7 +22,7 @@ run_setup() { # <HOME> [env 赋值...] —— 输出 stdout，返回退出码
 }
 
 # ---- 1) 全都没有、也没有 URL → 失败并提示 ----
-printf 'PROJECT=proj\n' > "$proj/.pi-box/docker/project.env"
+printf 'PROJECT=proj\n' > "$proj/.pi-box/project.env"
 err="$(env -u PI_BOX_HOME -u PI_BOX_URL HOME="$home" bash "$setup" 2>&1 >/dev/null)"
 rc=$?
 assert_eq 1 "$rc" "无 pi-box 且无 URL → 退出码 1"
@@ -42,7 +42,7 @@ esac
 # ---- 3) project.env 的 PI_BOX_HOME 优先于默认路径 ----
 alt="$tests_tmp/alt-base"
 make_fake_base "$alt"
-printf 'PROJECT=proj\nPI_BOX_HOME=%s\n' "$alt" > "$proj/.pi-box/docker/project.env"
+printf 'PROJECT=proj\nPI_BOX_HOME=%s\n' "$alt" > "$proj/.pi-box/project.env"
 out="$(run_setup "$home")"
 case "$out" in
   *"source \"$alt/host/shell\""*) pass "project.env 的 PI_BOX_HOME 优先" ;;
@@ -52,7 +52,7 @@ esac
 # ---- 4) 环境变量 PI_BOX_HOME 不参与解析 ----
 env_home="$tests_tmp/env-base"
 make_fake_base "$env_home"
-printf 'PROJECT=proj\n' > "$proj/.pi-box/docker/project.env"
+printf 'PROJECT=proj\n' > "$proj/.pi-box/project.env"
 out="$(run_setup "$home" PI_BOX_HOME="$env_home")"
 case "$out" in
   *"source \"$home/.pi-box/host/shell\""*) pass "环境变量 PI_BOX_HOME 被忽略，回退 ~/.pi-box" ;;
@@ -65,7 +65,7 @@ if command -v git >/dev/null 2>&1; then
   mkdir -p "$home2"
   remote="$tests_tmp/remote-base"
   make_fake_remote_base "$remote"
-  printf 'PROJECT=proj\nPI_BOX_URL=%s\n' "$remote" > "$proj/.pi-box/docker/project.env"
+  printf 'PROJECT=proj\nPI_BOX_URL=%s\n' "$remote" > "$proj/.pi-box/project.env"
   err="$(env -u PI_BOX_HOME -u PI_BOX_URL HOME="$home2" bash "$setup" 2>&1 >"$tests_tmp/setup.out")"
   rc=$?
   assert_eq 0 "$rc" "自举 clone 退出码 0"
@@ -91,7 +91,7 @@ echo "CLI-EXECUTED $*"
 exit 9
 SH
 chmod +x "$fakebase/host/pibox"
-printf 'PROJECT=proj\nPI_BOX_HOME=%s\n' "$fakebase" > "$proj/.pi-box/docker/project.env"
+printf 'PROJECT=proj\nPI_BOX_HOME=%s\n' "$fakebase" > "$proj/.pi-box/project.env"
 out="$(run_setup "$home")"
 assert_eq 0 "$?" "setup 退出码 0"
 case "$out" in
