@@ -152,7 +152,10 @@ run_iud_check() { # <期望退出码> <名称> <home> [参数...]
 
 h="$tests_tmp/h1"
 make_iud_home "$h"
+# 旧版遗留的 vision.json 共享软链应被清理
+ln -s "$h/.pi-box-shared/vision.json" "$h/.pi-box-data/pi-agent/vision.json"
 run_iud_check 0 "首次运行退出码 0" "$h"
+assert_no_file "$h/.pi-box-data/pi-agent/vision.json" "清理旧版 vision.json 遗留软链"
 assert_file "$h/.pi-box-data/pi-agent/trust.json" "初始化写入 trust.json"
 assert_grep "$tests_tmp/repo" "$h/.pi-box-data/pi-agent/trust.json" "trust.json 信任容器内工作区"
 [ -L "$h/.pi/agent" ] && pass ".pi/agent 是指向卷的符号链接" || fail ".pi/agent 是指向卷的符号链接" "$(ls -ld "$h/.pi" 2>&1)"

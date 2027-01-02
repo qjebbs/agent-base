@@ -4,8 +4,8 @@
 #   1) 项目卷 ~/.pi-box-data/{pi-agent,zsh-history,ssh}：符号链接 ~/.pi/agent、~/.ssh、
 #      ~/.zsh_history。非空真实目录拒绝覆盖（--force 仅限卷侧对应目录为空时移入）；
 #      ~/.ssh 卷侧目录收紧 700（ssh 对权限敏感）。
-#   2) 共享配置目录 ~/.pi-box-shared（宿主 ~/.pi-box-shared 挂入）：auth.json / models.json /
-#      vision.json 软链进 ~/.pi/agent（模型配置所有项目共用一份）；env 为跨项目全局环境变量
+#   2) 共享配置目录 ~/.pi-box-shared（宿主 ~/.pi-box-shared 挂入）：auth.json / models.json
+#      软链进 ~/.pi/agent（模型配置所有项目共用一份）；env 为跨项目全局环境变量
 #      （容器 ~/.zshrc 会 source）；models-store.json 是 pi
 #      运行时缓存，留在各项目卷本地（不共享，避免宿主 bind 写入/锁问题）。
 #      settings.shared.json 里的模型键合并进项目 settings.json（共享键覆盖同名键，packages
@@ -143,7 +143,7 @@ if [[ ! -d "$shared_dir" ]]; then
   echo "WARNING: 共享配置目录 $shared_dir 不存在——模型配置不共享（compose 应挂载宿主 ~/.pi-box-shared）。" >&2
   failed=1
 else
-  for f in auth.json models.json vision.json; do
+  for f in auth.json models.json; do
     local_f="$pi_expected/$f"
     shared_f="$shared_dir/$f"
     # 首次：项目卷里的真实文件迁入共享
@@ -154,12 +154,11 @@ else
         continue
       fi
     fi
-    # 共享缺文件时给安全空模板（vision.json 不预建；pi 写入会创建目标）
+    # 共享缺文件时给安全空模板
     if [[ ! -e "$shared_f" ]]; then
       case "$f" in
         auth.json) printf '{}\n' > "$shared_f" 2>/dev/null || { echo "WARNING: 无法创建 ${shared_f}。" >&2; failed=1; } ;;
         models.json) printf '{"providers":{}}\n' > "$shared_f" 2>/dev/null || { echo "WARNING: 无法创建 ${shared_f}。" >&2; failed=1; } ;;
-        vision.json) ;;
       esac
     fi
     # 共享已有内容而本地还有真实文件：共享为准，本地相同删掉，不同留备份
@@ -184,7 +183,7 @@ else
     fi
   done
   chmod u+rwx "$shared_dir" 2>/dev/null || true
-  for f in auth.json models.json vision.json; do
+  for f in auth.json models.json; do
     shared_f="$shared_dir/$f"
     [[ -f "$shared_f" ]] || continue
     [[ -w "$shared_f" ]] || chmod u+rw "$shared_f" 2>/dev/null || true
@@ -196,6 +195,14 @@ else
       failed=1
     fi
   done
+
+  # 旧版曾把第三方视觉插件的 vision.json 软链进共享目录；已不再管理，清理遗留软链
+  legacy_vision="$pi_expected/vision.json"
+  if [[ -L "$legacy_vision" ]]; then
+    case "$(readlink "$legacy_vision")" in
+      "$shared_dir"/vision.json) rm -f "$legacy_vision" ;;
+    esac
+  fi
 
   # models-store.json 是运行时缓存：旧版共享软链回退成项目卷本地真实文件
   local_ms="$pi_expected/models-store.json"
