@@ -149,6 +149,12 @@ case "$1" in
     exit 0 ;;
   exec)
     case "$*" in
+      *"exec -it"*) [ -n "${FAKE_EXEC_SLEEP:-}" ] && sleep "$FAKE_EXEC_SLEEP" ;;
+    esac
+    case "$*" in
+      *"herdr agent list"*)
+        # herdr 里是否有在跑的 pi agent：FAKE_PI_AGENT_FILE 存在=true
+        if [ -f "${FAKE_PI_AGENT_FILE:-/nonexistent}" ]; then exit 0; else exit 1; fi ;;
       *"ensure-tools.sh --check"*) exit "${FAKE_TOOLS_CHECK:-1}" ;;
       *"agent-init-done"*|*"ready.sh"*) exit "${FAKE_READY:-1}" ;;
     esac

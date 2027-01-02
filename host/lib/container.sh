@@ -9,6 +9,14 @@ container_running() {
   [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || echo missing)" = "true" ]
 }
 
+# herdr 里是否还有 pi agent 在跑（后台 agent 可能继续干活，自动停机时不能直接停容器）
+container_has_pi_agent() {
+  "${DOCKER_EXEC[@]}" "$CONTAINER" sh -c '
+    command -v herdr >/dev/null 2>&1 || exit 1
+    herdr agent list 2>/dev/null | jq -e '\''.result.agents | any(.agent == "pi")'\'' >/dev/null 2>&1
+  ' >/dev/null 2>&1
+}
+
 # 共享工具卷里的 pi / herdr 版本跟随 versions.env：不一致时才安装（不重建镜像）
 ensure_tools_in_container() {
   if "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/pi-box/scripts/ensure-tools.sh --check >/dev/null 2>&1; then
@@ -47,13 +55,14 @@ wait_herdr_ready() {
   fi
 }
 
-# 进容器：有参数时执行一条 zsh -lc 命令，否则进交互 zsh
+# 进容器：有参数时执行一条 zsh -lc 命令，否则进交互 zsh。
+# 不用 exec（要等它结束后做会话回收/自动停机），退出码原样返回。
 exec_container() {
   if [ "$#" -gt 0 ]; then
-    exec docker exec -it -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT" \
+    docker exec -it -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT" \
       -w "$REPO" "$CONTAINER" /bin/zsh -lc "$*"
   else
-    exec docker exec -it -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT" \
+    docker exec -it -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT" \
       -w "$REPO" "$CONTAINER" /bin/zsh
   fi
 }

@@ -3,14 +3,22 @@
 # 由 /opt/pi-box/scripts/entrypoint.sh 调起（base 仓库只读挂载）。
 #
 # 生命周期约定：
-#   - 本脚本是容器主进程，**永不主动退出**（容器保持运行）；pi 是 herdr pane 里的子进程，
-#     pi 退出不会让容器退出。
+#   - 本脚本是容器主进程，看护循环常驻（pi 退出不会让容器退出）；只在收到
+#     SIGTERM（宿主自动停机 / docker stop）或 SIGINT 时退出。
 #   - pi **懒启动**：容器启动不自动开 pi，需要时才起——
 #       * 宿主 `herdr` 命令：attach 前先 ensure-pi，保证 pane 里有 pi；
 #       * 宿主 `pi` 命令：直接在容器里开 pi。
 #   - 看护循环：herdr server 挂了会被重新拉起；共享工具装不上会周期重试。
-#   - 容器被 docker 停止/重建后，compose 的 restart: unless-stopped 会再拉起本脚本。
+#   - 宿主自动停机（docker compose stop）发 SIGTERM 时尽快退出，不等看护循环的 sleep 跑完。
 set -euo pipefail
+
+trap 'exit 0' TERM INT
+
+# 可被 SIGTERM 立即打断的等待（直接 sleep 会让 shutdown 等到 sleep 结束）
+wait_interval() {
+  sleep "${1:-1}" &
+  wait $! || true
+}
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${PI_BOX_REPO:?PI_BOX_REPO 未设置（compose environment 应注入 /workspaces/<project>）}"
@@ -31,13 +39,13 @@ while true; do
     break
   fi
   log "ERROR: 工具安装失败（pi/herdr），30s 后重试；也可在容器内重跑 $script_dir/ensure-tools.sh。"
-  sleep 30
+  wait_interval 30
 done
 
 # 1) 起 herdr server（尽早就绪，供 `pibox up`/`pibox zsh` 的 herdr 就绪检查与 herdr attach 用）
 while ! ensure_herdr_server; do
   log "ERROR: herdr server 未在 15s 内就绪；${WATCH_INTERVAL}s 后重试。"
-  sleep "$WATCH_INTERVAL"
+  wait_interval "$WATCH_INTERVAL"
 done
 
 # 2) 看护循环：只保活 herdr server（pi 不常驻，按需由 `herdr` / `pi` 命令启动）
@@ -51,5 +59,5 @@ while true; do
   else
     last_warn=""
   fi
-  sleep "$WATCH_INTERVAL"
+  wait_interval "$WATCH_INTERVAL"
 done

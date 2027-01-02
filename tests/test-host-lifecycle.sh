@@ -37,7 +37,7 @@ assert_grep "compose -p proj-pi -f $repo_dir/host/compose/compose.yaml -f $proj/
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=false FAKE_TOOLS_CHECK=1 FAKE_READY=1 \
-  bash "$cli" up >/dev/null 2>&1
+  PI_BOX_AUTO_STOP=0 bash "$cli" up >/dev/null 2>&1
 assert_eq 0 "$?" "up 退出码 0"
 assert_grep "compose -p proj-pi -f $repo_dir/host/compose/compose.yaml -f $proj/.pi-box/compose.extra.yml up -d" "$log" "up 会拉起容器"
 assert_grep "post-create.sh" "$log" "up 会跑初始化"
@@ -47,6 +47,7 @@ assert_not_grep "exec -it" "$log" "up 不进入容器"
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=false FAKE_TOOLS_CHECK=1 FAKE_READY=1 \
+  PI_BOX_AUTO_STOP=0 \
   bash "$cli" zsh echo hi >/dev/null 2>&1
 assert_eq 0 "$?" "zsh 退出码 0"
 assert_grep "docker build -t pi-box:1" "$log" "base Dockerfile 变更触发 build"
@@ -60,6 +61,7 @@ assert_grep "/bin/zsh -lc echo hi" "$log" "带命令时用 zsh -lc 执行"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
+  PI_BOX_AUTO_STOP=0 \
   bash "$cli" zsh >/dev/null 2>&1
 assert_eq 0 "$?" "zsh（无变更）退出码 0"
 assert_not_grep "docker build" "$log" "base 未变更时不 build"
@@ -73,7 +75,7 @@ assert_grep "exec -it" "$log" "仍进入容器"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
-  bash "$cli" up --build >/dev/null 2>&1
+  PI_BOX_AUTO_STOP=0 bash "$cli" up --build >/dev/null 2>&1
 assert_grep "compose -p proj-pi -f $repo_dir/host/compose/compose.yaml -f $proj/.pi-box/compose.extra.yml up -d --build" "$log" "--build 触发 compose up --build"
 
 # ---- 5) up --init：强制重跑初始化（不进入容器）----
@@ -81,7 +83,7 @@ assert_grep "compose -p proj-pi -f $repo_dir/host/compose/compose.yaml -f $proj/
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
-  bash "$cli" up --init >/dev/null 2>&1
+  PI_BOX_AUTO_STOP=0 bash "$cli" up --init >/dev/null 2>&1
 assert_grep "post-create.sh" "$log" "--init 强制跑 post-create"
 
 # ---- 5b) zsh 不解析 up 旗标：--build 当命令传给容器，不触发重建 ----
@@ -89,6 +91,7 @@ assert_grep "post-create.sh" "$log" "--init 强制跑 post-create"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
+  PI_BOX_AUTO_STOP=0 \
   bash "$cli" zsh --build >/dev/null 2>&1
 assert_not_grep " up -d" "$log" "pibox zsh --build 不触发重建"
 assert_grep "/bin/zsh -lc --build" "$log" "pibox zsh 把 --build 当作容器命令"
@@ -96,7 +99,7 @@ assert_grep "/bin/zsh -lc --build" "$log" "pibox zsh 把 --build 当作容器命
 : > "$log"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \
-  bash "$cli" update-tools >/dev/null 2>&1
+  PI_BOX_AUTO_STOP=0 bash "$cli" update-tools >/dev/null 2>&1
 assert_eq 0 "$?" "update-tools 退出码 0"
 assert_grep "bash /opt/pi-box/scripts/ensure-tools.sh" "$log" "update-tools 安装共享工具"
 assert_not_grep " up -d" "$log" "update-tools 不重建/不拉起容器（已在跑）"
@@ -104,7 +107,7 @@ assert_not_grep " up -d" "$log" "update-tools 不重建/不拉起容器（已在
 # ---- 7) docker 守护进程未运行 → 明确报错 ----
 err="$(env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_DOCKER_INFO=fail \
-  bash "$cli" up 2>&1 >/dev/null)"
+  PI_BOX_AUTO_STOP=0 bash "$cli" up 2>&1 >/dev/null)"
 printf '%s\n' "$err" > "$tests_tmp/err.txt"
 assert_grep "docker 守护进程未运行" "$tests_tmp/err.txt" "docker 未运行时给出提示"
 
@@ -113,7 +116,7 @@ mkdir -p "$tests_tmp/oldproj"
 bash "$cli" init "$tests_tmp/oldproj" >/dev/null 2>&1
 printf 'services: {}\n' > "$tests_tmp/oldproj/.pi-box/compose.yaml"
 err="$(env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$tests_tmp/oldproj" \
-  FAKE_DOCKER_LOG="$log" bash "$cli" up 2>&1 >/dev/null || true)"
+  FAKE_DOCKER_LOG="$log" PI_BOX_AUTO_STOP=0 bash "$cli" up 2>&1 >/dev/null || true)"
 printf '%s\n' "$err" > "$tests_tmp/err-old.txt"
 assert_grep "compose.yaml 已废弃" "$tests_tmp/err-old.txt" "遗留 compose.yaml 报错"
 assert_grep "compose.extra.yml" "$tests_tmp/err-old.txt" "报错提示迁到 compose.extra.yml"
@@ -134,7 +137,7 @@ bash "$cli" init "$proj" >/dev/null 2>&1   # 恢复 compose.extra.yml
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" \
   FAKE_COMPOSE_REV_LABEL="stale-rev" FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
-  bash "$cli" up >/dev/null 2>&1
+  PI_BOX_AUTO_STOP=0 bash "$cli" up >/dev/null 2>&1
 assert_eq 0 "$?" "compose 指纹变化时 up 退出码 0"
 assert_grep "compose -p proj-pi -f $repo_dir/host/compose/compose.yaml -f $proj/.pi-box/compose.extra.yml up -d" "$log" "compose 指纹变化时 compose up -d 重建容器"
 assert_not_grep "docker build" "$log" "compose 指纹变化但镜像存在时不强制 build"
@@ -145,7 +148,7 @@ printf "# stale\n" > "$proj/.pi-box/setup"
 env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 \
-  bash "$cli" up >/dev/null 2>&1
+  PI_BOX_AUTO_STOP=0 bash "$cli" up >/dev/null 2>&1
 assert_not_grep "# stale" "$proj/.pi-box/setup" "up 会强制刷新程序部分"
 
 finish

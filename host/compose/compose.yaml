@@ -41,7 +41,8 @@ services:
     user: pi
     working_dir: /workspaces/${PROJECT}
     command: ["/bin/bash", "/opt/pi-box/scripts/entrypoint.sh"]
-    restart: unless-stopped
+    # 按需运行：不自动拉起；宿主 pibox zsh/pi/herdr 结束时自动停（见 host/lib/session.sh）
+    restart: "no"
 
 volumes:
   user_data:

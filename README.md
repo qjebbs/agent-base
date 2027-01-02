@@ -5,7 +5,7 @@
 一条命令给项目配好一个跑着 pi（AI 编码 agent）的开发容器，隔离在项目自己的容器与卷里：
 
 - **不绑定 VS Code dev container**：不需要 `devcontainer.json`，不依赖 VS Code / Docker 扩展；只用 docker compose + 一个宿主 CLI。
-- **省内存**：常驻的只有 herdr server 与共享工具；pi 是懒启动的（不干活时不占着进程），工具二进制跨项目共享一卷（`pi-box-tools`）而不是每个容器装一份。
+- **省内存**：容器按需运行（`pibox zsh` / `pi` / `herdr` 时自动拉起，最后一个会话退出后自动停）；常驻的只有 herdr server 与共享工具；pi 是懒启动的（不干活时不占着进程），工具二进制跨项目共享一卷（`pi-box-tools`）而不是每个容器装一份。
 - **编辑器无关**：VS Code / Cursor / Zed / Neovim / 纯终端都行——有个 zsh + docker 的终端就够。
 - **AI 帮你配环境**：初始化后进 pi 环境，让它读仓库、按项目语言依赖写 `.pi-box/Dockerfile`。
 - **按项目隔离**：每个项目一个容器 + 一个项目卷（`<PROJECT>-user-data`：pi 会话/插件/ssh/history），互不干扰；模型配置（`~/.pi-box-shared`）与工具卷跨项目共享。
@@ -60,6 +60,13 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 ```
 
 `pibox zsh` 不接受 `--build`/`--init` 旗标——要重建或重跑初始化请显式 `pibox up --build && pibox zsh`。
+
+> **按需运行 / 自动停机**：`pibox zsh`（含宿主 `zsh`/`pi`/`herdr`）进入容器期间会登记会话租约；
+> 没有宿主会话、herdr 里也没有运行中的 pi 时立即 `compose stop` 停容器（容器 `restart: "no"`，不会自己爬起来）。
+> 如果 herdr 里还有后台 pi 在跑，则保持容器运行，等这些 pi 全部退出后立即停。
+> `pibox up` / `pibox update-tools` 不登记会话，完成后无会话无 pi 也会立即停（下次进入自动重新拉起）。
+> 需要停顿缓冲/常驻：`PI_BOX_IDLE_STOP=<秒>`（默认 0 立即停）给未主动退出的场景加空闲宽限，
+> `PI_BOX_AUTO_STOP=0` 关闭自动停机（CI 等需长时间常驻时用）。
 
 宿主 shell 函数（`source ~/.pi-box/host/shell` 后可用）：
 
@@ -124,12 +131,14 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
   - `test-bootstrap.sh`：`.pi-box/setup` 的定位优先级、自举 clone（本地 git 仓库模拟远端）、只自举不进容器
   - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 增删语义、`init-user-data` 链接/`--force` 迁移、容器 `~/.zshrc` source 项目级配置
   - `test-host-lifecycle.sh`：假 docker 验证 `up` / `zsh` / `down` / `update-tools` 调用编排与缓存判断（含内置 compose + compose.extra.yml 双 `-f`）
+  - `test-auto-stop.sh`：假 docker 验证会话租约、最后一个会话退出停容器、并发会话、herdr 后台 pi 保活与空闲阈值、残留租约清理
   - `test-entrypoint.sh`：入口看护循环（保活 herdr、pi 懒启动不自动开、工具安装失败重试且不退出容器）
 - 设计：纯 bash（兼容 macOS 自带 bash 3.2）；每个用例用 `mktemp` 沙箱 + 假 HOME / 假 docker / 假 pi，不碰真实环境和 docker；缺 `git` / `jq` / `zsh` 时相关断言自动跳过（退出码 77）。
 
 ## 注意事项
 
-- **生命周期**：容器主进程是 `scripts/entrypoint.sh` 的看护循环（永不退出）——它只保活 **herdr server** 与共享工具（`pi` 退出不会让容器退出）。**pi 懒启动**：容器启动不开 pi，按需时再起——宿主 `herdr` 命令 attach 前会自动 `ensure-pi`（保证 pane 里有 pi），`pi` 命令直接开 pi。容器若被停止/重建，compose 的 `restart: unless-stopped` 会拉起。
+- **生命周期**：容器按需运行——`pibox zsh`/`pi`/`herdr` 在容器没跑时自动 `compose up -d`；容器主进程是 `scripts/entrypoint.sh` 的看护循环（只保活 herdr server 与共享工具，收到 SIGTERM 尽快退出）。宿主侧按会话租约自动停机：没有宿主会话、herdr 里也没有运行中的 pi（后台 agent）时立即 `compose stop`（默认无等待；可用 `PI_BOX_IDLE_STOP=<秒>` 给非主动退出场景加空闲宽限）；`pibox up` / `pibox update-tools` 不登记租约，完成后无会话无 pi 也会立即停（CI 等需常驻设 `PI_BOX_AUTO_STOP=0`）。**pi 懒启动**：容器启动不开 pi，按需时再起——宿主 `herdr` 命令 attach 前会自动 `ensure-pi`（保证 pane 里有 pi），`pi` 命令直接开 pi。
+- **自动停机的代价**：停止容器会杀掉容器内所有后台进程（dev server、数据库等），herdr server 与 pane 布局/滚动回显也会丢（pi 会话数据在项目卷里，重新进入后可 resume），下次进入需要重新拉容器（几秒）。要保留后台任务或需要常驻，设 `PI_BOX_AUTO_STOP=0` 或调大 `PI_BOX_IDLE_STOP`。
 - 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr。
 - 升级 pi/herdr 后，正在运行的 pi 进程退出重进即可；herdr server 由容器入口看护，退出后会被自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
