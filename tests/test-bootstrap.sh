@@ -8,12 +8,11 @@ start_suite ".pi-box/setup：pi-box 定位与自举"
 start_tmp
 
 proj="$tests_tmp/proj"
-bash "$repo_dir/host/pibox" init "$proj" >/dev/null 2>&1
-setup="$proj/.pi-box/setup"
-
-# 干净 HOME（避免命中本机真实的 ~/.pi-box）
+# 干净 HOME（避免命中本机真实的 ~/.pi-box / ~/.pi-box-shared）
 home="$tests_tmp/home"
 mkdir -p "$home"
+env HOME="$home" bash "$repo_dir/host/pibox" init "$proj" >/dev/null 2>&1
+setup="$proj/.pi-box/setup"
 
 run_setup() { # <HOME> [env 赋值...] —— 输出 stdout，返回退出码
   local h="$1"

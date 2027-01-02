@@ -11,7 +11,7 @@ proj="$tests_tmp/proj"
 home="$tests_tmp/home"
 run_dir="$tests_tmp/run"
 mkdir -p "$home"
-bash "$cli" init "$proj" >/dev/null 2>&1
+env HOME="$home" bash "$cli" init "$proj" >/dev/null 2>&1
 
 make_fake_docker "$tests_tmp/bin"
 log="$tests_tmp/docker.log"

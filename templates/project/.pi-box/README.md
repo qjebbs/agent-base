@@ -62,7 +62,7 @@ docker compose -p ${PROJECT}-pi -f <pi-box>/host/compose/compose.yaml -f .pi-box
 | `Dockerfile` | 配置 | 项目镜像（`FROM ${BASE_IMAGE}` 之上装本项目工具链）——让 AI 帮你写 |
 | `compose.extra.yml` | 配置 | 项目级 compose 扩展（追加挂载/环境变量/端口）。容器定义本身内置在 pi-box、随 pi-box 升级；pibox 用两个 `-f` 组合（内置 + 本文件存在时） |
 | `project.env` | 配置 | `PROJECT` / `PI_BOX_URL` 等项目参数 |
-| `pi-plugins.conf` | 配置 | 本项目选择的 Pi 插件（与 pi-box 基础清单取并集） |
+| `pi-plugins.conf` | 配置 | 本项目选择的 Pi 插件（与全局 `~/.pi-box-shared/pi-plugins.conf` 取并集） |
 | `post-create.sh` | 配置 | 容器初始化钩子（装依赖；失败不写完成标记） |
 | `ready.sh` | 配置 | 就绪判据（`pibox up`/`pibox zsh` 用它判断是否要重跑初始化） |
 

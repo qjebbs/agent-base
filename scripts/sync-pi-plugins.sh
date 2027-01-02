@@ -1,22 +1,17 @@
 #!/usr/bin/env bash
 # 按清单同步 Pi 插件：装「清单里有、当前没装」的，删「当前装了、清单没有」的。
 #
-# 清单 = 基础清单（/opt/pi-box/scripts/pi-plugins.conf）+ 项目可选清单
-# （$PI_BOX_REPO/.pi-box/pi-plugins.conf），取并集、保序去重。
+# 清单 = 跨项目全局清单（~/.pi-box-shared/pi-plugins.conf）+ 项目可选清单
+# （$PI_BOX_REPO/.pi-box/pi-plugins.conf），取并集、保序去重；纯字符串去重，
+# 同一插件只写一种来源（不同来源字符串视为不同项）。pi-box 本身不预置任何插件。
 # 当前已装状态：~/.pi/agent/settings.json 的 packages 字段（缺失/解析失败按空处理并告警）。
 # 由通用 post-create.sh 调用（失败只告警，不拦截容器创建）。
 # 退出码：0 = 全部成功（含无事可做）；1 = 有安装/移除失败。
 set -euo pipefail
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-base_list="$script_dir/pi-plugins.conf"
 agent_dir="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 settings_file="$agent_dir/settings.json"
 
-if [[ ! -f "$base_list" ]]; then
-    echo "ERROR: 未找到基础插件清单: $base_list" >&2
-    exit 1
-fi
 if ! command -v pi >/dev/null 2>&1; then
     echo "ERROR: PATH 里没有 pi，无法同步插件" >&2
     exit 1
@@ -26,7 +21,10 @@ if ! command -v jq >/dev/null 2>&1; then
     exit 1
 fi
 
-lists=("$base_list")
+shared_dir="${PI_BOX_SHARED_DIR:-$HOME/.pi-box-shared}"
+lists=()
+global_list="$shared_dir/pi-plugins.conf"
+[[ -f "$global_list" ]] && lists+=("$global_list")
 project_list="${PI_BOX_REPO:+$PI_BOX_REPO/.pi-box/pi-plugins.conf}"
 if [[ -n "${project_list:-}" && -f "$project_list" ]]; then
     lists+=("$project_list")
@@ -36,7 +34,7 @@ desired=()
 while IFS= read -r plugin; do
     desired+=("$plugin")
 done < <(
-    for lf in "${lists[@]}"; do
+    for lf in ${lists[@]+"${lists[@]}"}; do
         while IFS=$' \t' read -r plugin _ || [[ -n "$plugin" ]]; do
             [[ -z "$plugin" || "$plugin" == \#* ]] && continue
             printf '%s\n' "$plugin"

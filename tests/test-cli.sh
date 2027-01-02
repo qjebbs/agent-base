@@ -18,8 +18,11 @@ case "$out" in
 esac
 assert_fail "未知子命令返回非 0" bash "$agent" bogus
 
+home="$tests_tmp/home"
+mkdir -p "$home"
+
 # ---- 2) 全新 init ----
-bash "$agent" init "$proj" >/dev/null 2>&1
+env HOME="$home" bash "$agent" init "$proj" >/dev/null 2>&1
 assert_eq 0 "$?" "init 退出码 0"
 for f in \
   .pi-box/README.md .pi-box/setup \
@@ -35,6 +38,28 @@ assert_no_file "$proj/.pi-box/zsh" "不再生成 .pi-box/zsh"
 
 assert_grep "PROJECT=proj" "$proj/.pi-box/project.env" "project.env 含 PROJECT=<目录名>"
 assert_no_file "$proj/.pi-box/compose.yaml" "不再生成 compose.yaml（compose 内置在 pi-box）"
+# 全局共享目录模板：init 时自动生成待编辑文件（不覆盖已存在）
+assert_file "$home/.pi-box-shared/env" "init 生成全局 ~/.pi-box-shared/env"
+assert_file "$home/.pi-box-shared/pi-plugins.conf" "init 生成全局 ~/.pi-box-shared/pi-plugins.conf"
+assert_not_grep "npm:pi-web-access$" "$proj/.pi-box/pi-plugins.conf" "项目插件模板不预置任何生效插件"
+printf 'npm:my-global-plugin\n' >> "$home/.pi-box-shared/pi-plugins.conf"
+printf 'FOO=bar\n' >> "$home/.pi-box-shared/env"
+env HOME="$home" bash "$agent" init "$proj" >/dev/null 2>&1
+assert_grep "npm:my-global-plugin" "$home/.pi-box-shared/pi-plugins.conf" "重复 init 保留已编辑的全局插件清单"
+assert_grep "FOO=bar" "$home/.pi-box-shared/env" "重复 init 保留已编辑的全局 env"
+
+# ---- 2c) 旧全局 env：init 把模板新增可选项（注释）补进去并提示，不覆盖已有值 ----
+global_env="$home/.pi-box-shared/env"
+grep -Ev '^(# )?(PI_VERSION|HERDR_VERSION)=|新增可选项' "$global_env" > "$tests_tmp/genv.old" || true
+mv "$tests_tmp/genv.old" "$global_env"
+err="$(env HOME="$home" bash "$agent" init "$proj" 2>&1 >/dev/null)"
+printf '%s\n' "$err" > "$tests_tmp/genv-notice.txt"
+assert_grep "已追加新增可选项注释" "$tests_tmp/genv-notice.txt" "旧全局 env 收到新增可选项提示"
+assert_grep "# PI_VERSION=" "$global_env" "全局 env 模板新增可选项以注释追加"
+assert_grep "# HERDR_VERSION=" "$global_env" "全局 env 新增的 HERDR_VERSION 以注释追加"
+assert_grep "FOO=bar" "$global_env" "全局 env 既有配置保留"
+env HOME="$home" bash "$agent" init "$proj" >/dev/null 2>&1
+assert_count 1 "PI_VERSION=" "$global_env" "重复 init 不重复追加全局可选项"
 
 # ---- 2b) project.env 模板必须列出所有可配置变量（从代码自动推导，不手工维护清单）----
 # 可配置变量来源：
@@ -68,7 +93,7 @@ fi
 printf '# my docker\n' >> "$proj/.pi-box/Dockerfile"
 printf "# my extra\n" >> "$proj/.pi-box/compose.extra.yml"
 printf '# corrupted\n' > "$proj/.pi-box/setup"
-bash "$agent" init "$proj" >/dev/null 2>&1
+env HOME="$home" bash "$agent" init "$proj" >/dev/null 2>&1
 assert_grep "# my docker" "$proj/.pi-box/Dockerfile" "用户配置 Dockerfile 保留"
 assert_grep "# my extra" "$proj/.pi-box/compose.extra.yml" "用户配置 compose.extra.yml 保留"
 assert_not_grep "# corrupted" "$proj/.pi-box/setup" "程序文件 .pi-box/setup 被强制刷新"
@@ -82,13 +107,13 @@ env_dst="$proj/.pi-box/project.env"
 grep -Ev 'PI_BOX_(AUTO_STOP|IDLE_STOP|LEASE_POLL|PI_POLL|RUN_DIR)=|新增可选项' "$env_dst" > "$tests_tmp/env.old" || true
 printf 'PI_BOX_PI_POLL=5\n' >> "$tests_tmp/env.old"
 mv "$tests_tmp/env.old" "$env_dst"
-err="$(bash "$agent" init "$proj" 2>&1 >/dev/null)"
+err="$(env HOME="$home" bash "$agent" init "$proj" 2>&1 >/dev/null)"
 printf '%s\n' "$err" > "$tests_tmp/env-notice.txt"
 assert_grep "已追加新增可选项注释" "$tests_tmp/env-notice.txt" "旧 project.env 收到新增可选项提示"
 assert_grep "# PI_BOX_AUTO_STOP=0" "$env_dst" "模板新增可选项以注释追加到旧 project.env"
 assert_grep "PI_BOX_PI_POLL=5" "$env_dst" "用户已有配置值保留"
 assert_count 1 "PI_BOX_PI_POLL" "$env_dst" "用户已配置的 key 不重复追加注释"
-bash "$agent" init "$proj" >/dev/null 2>&1
+env HOME="$home" bash "$agent" init "$proj" >/dev/null 2>&1
 assert_count 1 "PI_BOX_AUTO_STOP" "$env_dst" "重复 init 不重复追加"
 
 # ---- 5b) 旧 project.env 结尾无换行：追加注释不能粘在最后一行后面 ----
@@ -97,7 +122,7 @@ grep -Ev 'PI_BOX_(AUTO_STOP|IDLE_STOP|LEASE_POLL|PI_POLL|RUN_DIR)=|新增可选�
 printf '%s' 'PI_BOX_PI_POLL=5' >> "$tests_tmp/env.old"
 [ -n "$(tail -c 1 "$tests_tmp/env.old")" ]
 mv "$tests_tmp/env.old" "$env_dst"
-bash "$agent" init "$proj" >/dev/null 2>&1
+env HOME="$home" bash "$agent" init "$proj" >/dev/null 2>&1
 if grep -qxF 'PI_BOX_PI_POLL=5' "$env_dst"; then
   pass "无结尾换行时最后一行保持独立"
 else

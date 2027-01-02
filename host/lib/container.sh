@@ -3,6 +3,9 @@
 
 init_docker_exec() {
   DOCKER_EXEC=(docker exec -e "PI_BOX_REPO=$REPO" -e "PI_BOX_PROJECT=$PROJECT")
+  # 共享工具版本覆盖（~/.pi-box-shared/env 或 project.env 设置时传给容器内 ensure-tools）
+  [ -z "${PI_VERSION+x}" ] || DOCKER_EXEC+=(-e "PI_VERSION=$PI_VERSION")
+  [ -z "${HERDR_VERSION+x}" ] || DOCKER_EXEC+=(-e "HERDR_VERSION=$HERDR_VERSION")
 }
 
 container_running() {

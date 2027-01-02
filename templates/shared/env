@@ -1,0 +1,18 @@
+# 跨项目全局环境变量（宿主机 ~/.pi-box-shared/env；缺失时由 pibox init / up 自动生成）。
+# 本项目之外的通用设置放这里，所有 pi-box 项目共用；项目差异写 .pi-box/project.env
+# （同名变量以 project.env 为准；PI_VERSION / HERDR_VERSION 例外：共享工具卷跨项目统一，
+# 只能全局配置）或 .pi-box/compose.extra.yml 的 environment。
+# 格式：shell 兼容的 KEY=VALUE，# 开头与空行忽略。改完容器环境变量需重建容器才生效：
+#   pibox down && pibox up
+#
+# 示例（取消注释并改成你的值）：
+# TZ=Asia/Shanghai
+# OMLX_BASE_URL=http://host.docker.internal:8000
+# PI_BOX_AUTO_STOP=0
+# PI_BOX_IDLE_STOP=300          # 空闲多少秒后停（默认 0 = 立即）
+# PI_BOX_LEASE_POLL=0.5         # 租约文件轮询间隔（秒）
+# PI_BOX_PI_POLL=2              # 无租约时 herdr pi 检查间隔（整数秒）
+# PI_BOX_RUN_DIR=$HOME/.cache/pi-box-run  # 运行期状态目录（默认 /tmp/pi-box-run-<uid>）
+# 共享工具卷里 pi / herdr 的版本（覆盖 pi-box versions.env 的默认值；改完跑 pibox update-tools）
+# PI_VERSION=1.12.0
+# HERDR_VERSION=0.9.5

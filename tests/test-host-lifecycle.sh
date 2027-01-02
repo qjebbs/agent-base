@@ -10,7 +10,11 @@ cli="$repo_dir/host/pibox"
 proj="$tests_tmp/proj"
 home="$tests_tmp/home"
 mkdir -p "$home"
-bash "$cli" init "$proj" >/dev/null 2>&1
+env HOME="$home" bash "$cli" init "$proj" >/dev/null 2>&1
+# 全局 env：共享工具版本覆盖应传给容器内 ensure-tools（docker exec -e）
+printf 'PI_VERSION=9.9.9\n' > "$home/.pi-box-shared/env"
+# 项目 project.env 不能覆盖共享工具版本（跨项目统一）
+printf 'PI_VERSION=8.8.8\n' >> "$proj/.pi-box/project.env"
 
 make_fake_docker "$tests_tmp/bin"
 log="$tests_tmp/docker.log"
@@ -41,6 +45,8 @@ env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
 assert_eq 0 "$?" "up 退出码 0"
 assert_grep "compose -p proj-pi -f $repo_dir/host/compose/compose.yaml -f $proj/.pi-box/compose.extra.yml up -d" "$log" "up 会拉起容器"
 assert_grep "post-create.sh" "$log" "up 会跑初始化"
+assert_grep "PI_VERSION=9.9.9" "$log" "全局 env 的 PI_VERSION 传给容器内脚本"
+assert_not_grep "PI_VERSION=8.8.8" "$log" "项目 project.env 不能覆盖 PI_VERSION"
 assert_not_grep "exec -it" "$log" "up 不进入容器"
 
 # ---- 2) zsh（首次）：build 判定 + compose up + 工具检查 + 初始化 + 进容器 ----
@@ -113,7 +119,7 @@ assert_grep "docker 守护进程未运行" "$tests_tmp/err.txt" "docker 未运�
 
 # ---- 7b) 旧项目遗留 .pi-box/compose.yaml → 明确报错（不再静默忽略）----
 mkdir -p "$tests_tmp/oldproj"
-bash "$cli" init "$tests_tmp/oldproj" >/dev/null 2>&1
+env HOME="$home" bash "$cli" init "$tests_tmp/oldproj" >/dev/null 2>&1
 printf 'services: {}\n' > "$tests_tmp/oldproj/.pi-box/compose.yaml"
 err="$(env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$tests_tmp/oldproj" \
   FAKE_DOCKER_LOG="$log" PI_BOX_AUTO_STOP=0 bash "$cli" up 2>&1 >/dev/null || true)"
@@ -129,7 +135,7 @@ env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   FAKE_DOCKER_LOG="$log" bash "$cli" down >/dev/null 2>&1
 assert_grep "compose -p proj-pi -f $repo_dir/host/compose/compose.yaml down" "$log" "无双 -f：只用内置 compose"
 rm -f "$proj/.pi-box/compose.extra.yml"
-bash "$cli" init "$proj" >/dev/null 2>&1   # 恢复 compose.extra.yml
+env HOME="$home" bash "$cli" init "$proj" >/dev/null 2>&1   # 恢复 compose.extra.yml
 
 # ---- 7d) compose 定义指纹变了（如内置 compose 升级 / 改了 compose.extra.yml）→ compose up -d 重建容器 ----
 # 用假的旧指纹代理“compose 定义变了”

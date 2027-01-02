@@ -5,7 +5,8 @@
 #      ~/.zsh_history。非空真实目录拒绝覆盖（--force 仅限卷侧对应目录为空时移入）；
 #      ~/.ssh 卷侧目录收紧 700（ssh 对权限敏感）。
 #   2) 共享配置目录 ~/.pi-box-shared（宿主 ~/.pi-box-shared 挂入）：auth.json / models.json /
-#      vision.json 软链进 ~/.pi/agent（模型配置所有项目共用一份）；models-store.json 是 pi
+#      vision.json 软链进 ~/.pi/agent（模型配置所有项目共用一份）；env 为跨项目全局环境变量
+#      （容器 ~/.zshrc 会 source）；models-store.json 是 pi
 #      运行时缓存，留在各项目卷本地（不共享，避免宿主 bind 写入/锁问题）。
 #      settings.shared.json 里的模型键合并进项目 settings.json（共享键覆盖同名键，packages
 #      等仍项目独立）；首次共享没有该文件时从项目 settings.json 提取模型键建它。
@@ -300,6 +301,8 @@ elif { [[ ! -e "$zshrc_file" ]] || managed "$zshrc_file"; } && \
        echo "# 单一事实源：$history_config 与 ${interactive_config}。"
        echo "source \"$history_config\""
        echo "[[ -r \"$interactive_config\" ]] && source \"$interactive_config\""
+       echo '# 全局共享环境变量（~/.pi-box-shared/env，宿主维护；存在才 source）'
+       echo '[[ -r "$HOME/.pi-box-shared/env" ]] && source "$HOME/.pi-box-shared/env"'
        echo '# 项目级容器 zsh 配置（存在才 source）：<项目>/.pi-box/zshrc 与 <项目>/.pi-box/completions.zsh'
        echo 'if [ -n "${PI_BOX_REPO:-}" ]; then'
        echo '  if [ -f "$PI_BOX_REPO/.pi-box/zshrc" ]; then source "$PI_BOX_REPO/.pi-box/zshrc"; fi'

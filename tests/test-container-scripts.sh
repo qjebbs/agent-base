@@ -72,15 +72,17 @@ if ! command -v jq >/dev/null 2>&1; then
 else
   start_suite "sync-pi-plugins.sh：清单合并与增删"
   start_tmp
-  # 不依赖仓库实际 pi-plugins.conf：用固定夹具（临时目录里的脚本副本 + 自带 base 清单）
+  # 不依赖仓库实际配置：用临时 HOME 下的全局清单 + 项目清单做固定夹具
   sync_dir="$tests_tmp/sync"
   mkdir -p "$sync_dir/scripts"
   cp "$repo_dir/scripts/sync-pi-plugins.sh" "$sync_dir/scripts/sync-pi-plugins.sh"
+  home_sync="$tests_tmp/home-sync"
+  mkdir -p "$home_sync/.pi-box-shared"
   {
-    printf '# 基础夹具\n'
+    printf '# 全局夹具\n'
     printf 'npm:base-a\n'
     printf 'npm:base-b\n'
-  } > "$sync_dir/scripts/pi-plugins.conf"
+  } > "$home_sync/.pi-box-shared/pi-plugins.conf"
   proj="$tests_tmp/plugin-proj"
   mkdir -p "$proj/.pi-box/docker"
   {
@@ -100,16 +102,23 @@ EOF
   chmod +x "$tests_tmp/pbin/pi"
   log="$tests_tmp/pi.log"
   : > "$log"
-  env PATH="$tests_tmp/pbin:$PATH" FAKE_PI_LOG="$log" \
+  env PATH="$tests_tmp/pbin:$PATH" FAKE_PI_LOG="$log" HOME="$home_sync" \
     PI_BOX_REPO="$proj" PI_CODING_AGENT_DIR="$agentdir" \
     bash "$sync_dir/scripts/sync-pi-plugins.sh" >/dev/null 2>&1
   assert_eq 0 "$?" "sync-pi-plugins 退出码 0"
-  assert_grep "pi install npm:base-b" "$log" "安装基础清单缺失项（base-b）"
+  assert_grep "pi install npm:base-b" "$log" "安装全局清单缺失项（base-b）"
   assert_grep "pi install npm:proj-x" "$log" "安装项目清单项（忽略行尾注释）"
   assert_grep "pi install npm:proj-y" "$log" "安装项目清单项（proj-y）"
   assert_grep "pi remove npm:old-plugin" "$log" "移除清单外已装插件"
   assert_not_grep "pi install npm:base-a" "$log" "已装且在清单内的不重复安装"
-  assert_not_grep "pi remove npm:base-a" "$log" "基础清单项不被误删（项目清单重复项去重）"
+  assert_not_grep "pi remove npm:base-a" "$log" "全局清单项不被误删（项目清单重复项去重）"
+  # 只有项目清单（无全局清单文件）也能工作
+  rm -f "$home_sync/.pi-box-shared/pi-plugins.conf"
+  : > "$log"
+  env PATH="$tests_tmp/pbin:$PATH" FAKE_PI_LOG="$log" HOME="$home_sync" \
+    PI_BOX_REPO="$proj" PI_CODING_AGENT_DIR="$agentdir" \
+    bash "$sync_dir/scripts/sync-pi-plugins.sh" >/dev/null 2>&1
+  assert_eq 0 "$?" "缺全局清单时 sync-pi-plugins 退出码 0"
   cleanup_tmp
 fi
 
@@ -199,8 +208,10 @@ if command -v zsh >/dev/null 2>&1; then
   mkdir -p "$repo4/.pi-box"
   printf 'echo "[proj-zshrc]"\n' > "$repo4/.pi-box/zshrc"
   printf 'echo "[proj-completions]"\n' > "$repo4/.pi-box/completions.zsh"
+  printf 'export SHARED_ENV_TEST=shared-ok\n' > "$h4/.pi-box-shared/env"
   env HOME="$h4" PI_BOX_REPO="$repo4" bash "$repo_dir/scripts/init-user-data.sh" >/dev/null 2>&1
   out="$(env HOME="$h4" PI_BOX_REPO="$repo4" zsh -c 'source "$HOME/.zshrc"' 2>&1)"
+  out="$out$(env HOME="$h4" PI_BOX_REPO="$repo4" zsh -c 'source "$HOME/.zshrc"; echo "[shared-env:$SHARED_ENV_TEST]"' 2>&1)"
   case "$out" in
     *"[proj-zshrc]"*) pass "zsh 读容器 ~/.zshrc 时 source 项目 .pi-box/zshrc" ;;
     *) fail "zsh 读容器 ~/.zshrc 时 source 项目 .pi-box/zshrc" "$out" ;;
@@ -208,6 +219,10 @@ if command -v zsh >/dev/null 2>&1; then
   case "$out" in
     *"[proj-completions]"*) pass "zsh 读容器 ~/.zshrc 时 source 项目 .pi-box/completions.zsh" ;;
     *) fail "zsh 读容器 ~/.zshrc 时 source 项目 .pi-box/completions.zsh" "$out" ;;
+  esac
+  case "$out" in
+    *"[shared-env:shared-ok]"*) pass "zsh 读容器 ~/.zshrc 时 source 全局 ~/.pi-box-shared/env" ;;
+    *) fail "zsh 读容器 ~/.zshrc 时 source 全局 ~/.pi-box-shared/env" "$out" ;;
   esac
   # 没有项目配置时也不报错
   repo5="$tests_tmp/repo5"

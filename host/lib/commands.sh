@@ -6,6 +6,7 @@ cmd_init() {
   local target="${1:-$PWD}"
   mkdir -p "$target"
   target="$(cd "$target" && pwd)"
+  ensure_shared_config
   scaffold_program "$target"
   scaffold_config "$target"
 }

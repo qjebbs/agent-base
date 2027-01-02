@@ -29,11 +29,13 @@ services:
       - ${PI_BOX_HOME}:/opt/pi-box:ro
       # 提交者身份沿用宿主（宿主没有 ~/.gitconfig 时 Docker 会建一个目录，一般无害）
       - ${HOME}/.gitconfig:/home/pi/.gitconfig:ro
+    # 全局环境变量（~/.pi-box-shared/env，宿主机维护，如 OMLX_BASE_URL / TZ 等）注入容器；
+    # 更新后需重建容器才进入容器主进程环境（交互 zsh 会重新 source 该文件）。
+    env_file:
+      - ${HOME}/.pi-box-shared/env
     environment:
       PI_BOX_PROJECT: ${PROJECT}
       PI_BOX_REPO: /workspaces/${PROJECT}
-      # omlx 服务根地址（不含 /v1；插件会自行拼 /v1）。默认指向宿主机，可改局域网其它设备。
-      OMLX_BASE_URL: ${OMLX_BASE_URL:-http://host.docker.internal:8000}
       TZ: ${TZ:-Asia/Shanghai}
     extra_hosts:
       - "host.docker.internal:host-gateway"

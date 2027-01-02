@@ -17,14 +17,15 @@ scaffold_program() {
     esac
   done
   scaffold_project_env_notes "$target"
+  scaffold_shared_env_notes
 }
 
-# 把模板里新增的可选项（仅注释形式）补进已有的 .pi-box/project.env：
+# 把模板里新增的可选项（仅注释形式）补进已有文件：
 # 用户已有同名 key（无论生效还是注释）就跳过，不覆盖任何已有配置；只影响演示文本，不改生效值。
-# 这样升级 pi-box 后用户会在 stderr 收到提示，且 git diff 里能看到新增可选项。
-scaffold_project_env_notes() {
-  local target="$1" tpl="$base_dir/templates/project/.pi-box/project.env" dst line rest key added=""
-  dst="$target/.pi-box/project.env"
+# 追加的 key 列表写入全局 OPTION_NOTES_ADDED（空=无新增）。
+append_template_option_notes() { # <dst> <tpl>
+  local dst="$1" tpl="$2" line rest key added=""
+  OPTION_NOTES_ADDED=""
   [ -f "$dst" ] && [ -f "$tpl" ] || return 0
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
@@ -47,13 +48,35 @@ scaffold_project_env_notes() {
         [ -z "$(tail -c 1 "$dst" 2>/dev/null)" ] || printf '\n' >> "$dst"
         printf '\n' >> "$dst"
       fi
-      # printf '# ---- pi-box 新增可选项（自动追加；取消注释即可生效）----\n' >> "$dst"
+      printf '# ---- pi-box 新增可选项（自动追加；取消注释即可生效）----\n' >> "$dst"
     fi
     printf '%s\n' "$line" >> "$dst"
     added="${added} ${key}"
   done < "$tpl"
-  if [ -n "$added" ]; then
-    printf '提示：.pi-box/project.env 已追加新增可选项注释：%s（取消注释即可生效）\n' "$added" >&2
+  OPTION_NOTES_ADDED="$added"
+  return 0
+}
+
+# 把模板里新增的可选项（仅注释形式）补进已有的 .pi-box/project.env。
+# 这样升级 pi-box 后用户会在 stderr 收到提示，且 git diff 里能看到新增可选项。
+scaffold_project_env_notes() {
+  local target="$1"
+  append_template_option_notes "$target/.pi-box/project.env" \
+    "$base_dir/templates/project/.pi-box/project.env"
+  if [ -n "$OPTION_NOTES_ADDED" ]; then
+    printf '提示：.pi-box/project.env 已追加新增可选项注释：%s（取消注释即可生效）\n' "$OPTION_NOTES_ADDED" >&2
+  fi
+  return 0
+}
+
+# 全局共享 env（~/.pi-box-shared/env）同理：升级 pi-box 后新增的全局可选项
+# 以注释形式补进已有文件（不覆盖任何已有配置，不改生效值）。
+scaffold_shared_env_notes() {
+  local shared_dir="${SHARED_CONFIG_DIR:-$HOME/.pi-box-shared}"
+  append_template_option_notes "$shared_dir/env" "$base_dir/templates/shared/env"
+  if [ -n "$OPTION_NOTES_ADDED" ]; then
+    printf '提示：%s/env 已追加新增可选项注释：%s（取消注释即可生效）\n' \
+      "$shared_dir" "$OPTION_NOTES_ADDED" >&2
   fi
   return 0
 }

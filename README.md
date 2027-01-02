@@ -95,28 +95,30 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 - 内置 compose 会带容器 label `pi-box.compose-rev`（内置 compose + extra + Dockerfile 的指纹）：升级 pi-box 改了内置 compose、或改了 extra 后，下次 `pibox up`/`pibox zsh` 自动 `compose up -d` 重建容器（不用手动 `--build`）。
 - `.pi-box/project.env`：`PROJECT`（容器名 `<PROJECT>-pi`、项目卷 `<PROJECT>-user-data`）、`PI_BOX_URL`、`PI_BOX_HOME` 等。
 - `.pi-box/post-create.sh` / `ready.sh`：容器初始化钩子 / 就绪判据。
-- `.pi-box/pi-plugins.conf`：本项目自选的 pi 插件（与 pi-box 的基础清单取并集）。
+- `.pi-box/pi-plugins.conf`：本项目自选的 pi 插件（与全局清单 `~/.pi-box-shared/pi-plugins.conf` 取并集）。
+- 跨项目全局配置在宿主 `~/.pi-box-shared/`：`pi-plugins.conf`（全局 pi 插件清单）、`env`（全局环境变量，如 `OMLX_BASE_URL` / `TZ`）、`auth.json` / `models.json` 等模型配置；`pibox init` / `pibox up` 在缺失时自动生成待编辑模板（pi-box 不预置任何插件）。
 - 可选（自建）：`.pi-box/zshrc`（容器内 zsh 会 source 它）、`.pi-box/completions.zsh`（项目补全）。
 
 ## 它是怎么跑的
 
 - **宿主**：`~/.zshrc` 里 `source ~/.pi-box/host/shell` → 得到 `pibox` / `zsh` / `pi` / `herdr`；`pibox init` 给项目落 `.pi-box/` 脚手架；`pibox up`/`pibox zsh` 用 docker compose 起容器（内置 `host/compose/compose.yaml` + 可选项目 `.pi-box/compose.extra.yml` 两个 `-f` 组合；镜像构建链：`pi-box:1` 基础镜像 → `<PROJECT>-dev:latest` 项目镜像，base 的 Dockerfile 变了才重建）。
-- **卷**：项目卷 `<PROJECT>-user-data`（pi 会话/插件/ssh/history，按项目隔离）；共享工具卷 `pi-box-tools`（pi / herdr 二进制）；宿主 `~/.pi-box-shared`（auth/models 等模型配置，所有项目共用）。
+- **卷**：项目卷 `<PROJECT>-user-data`（pi 会话/插件/ssh/history，按项目隔离）；共享工具卷 `pi-box-tools`（pi / herdr 二进制）；宿主 `~/.pi-box-shared`（auth/models 等模型配置、全局插件清单 `pi-plugins.conf`、全局环境变量 `env`，所有项目共用）。
 - **容器入口**（`scripts/entrypoint.sh`，容器主进程）：确保共享工具 → 起 herdr server → 看护循环（herdr 挂了重启；工具装不上周期重试；永不退出）。pi 懒启动：需要时（`herdr` attach 前、`pi` 命令）才在 herdr pane 里起 pi。
 - **shell 配置**：容器内 `~/.zshrc` 由 `scripts/init-user-data.sh` 生成（history + 提示符/别名/插件 + 可选项目 `.pi-box/zshrc` / `.pi-box/completions.zsh`），不使用 `ZDOTDIR`；宿主终端用你自己的 `~/.zshrc`。
-- **插件**：基础清单在 `scripts/pi-plugins.conf`（所有项目共用：pi-zh-cn / pi-omlx / pi-context-view），其它由项目 `.pi-box/pi-plugins.conf` 自选；容器初始化时同步（装了但不在清单里的会移除）。
-- **工具升级**：改 `versions.env` 的 `PI_VERSION` / `HERDR_VERSION` → 任一项目跑一次 `pibox up`（或 `pibox update-tools`）即更新共享工具卷，不用重建镜像。
+- **插件**：pi-box 不预置任何插件。跨项目全局清单在宿主 `~/.pi-box-shared/pi-plugins.conf`，项目清单在 `.pi-box/pi-plugins.conf`，两者取并集；容器初始化时同步（装了但不在并集里的会移除）。两个文件缺失时由 `pibox init` / `pibox up` 自动生成纯注释模板。
+- **全局环境变量**：宿主 `~/.pi-box-shared/env`（shell 兼容的 `KEY=VALUE`，如 `OMLX_BASE_URL`、`TZ`、`PI_BOX_AUTO_STOP` / `PI_BOX_IDLE_STOP` / `PI_BOX_LEASE_POLL` / `PI_BOX_PI_POLL`、`PI_VERSION` / `HERDR_VERSION`），宿主 CLI 与容器均会读取（同名变量项目 `.pi-box/project.env` 优先；`PI_VERSION` / `HERDR_VERSION` 例外，共享工具卷跨项目统一，只能全局配置）；容器侧经 compose `env_file` 注入，改完需 `pibox down && pibox up` 重建容器才进入主进程环境（交互 zsh 会重新 source）。其中 `PI_VERSION` / `HERDR_VERSION` 可覆盖 `versions.env` 默认值，宿主会直接传给容器内工具脚本，改完跑 `pibox update-tools` 即生效。
+- **工具升级**：改 `versions.env`（全局默认）或 `~/.pi-box-shared/env` 里的 `PI_VERSION` / `HERDR_VERSION`（全局覆盖，项目 `project.env` 不能改）→ 任一项目跑一次 `pibox up`（或 `pibox update-tools`）即更新共享工具卷，不用重建镜像。
 
 ## 目录内容
 
 - `image/Dockerfile` → 基础镜像 `pi-box:1`（Node + 系统 CLI + 用户 `pi` + zsh），只在基础系统变更时重建。
-- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/pi-box/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`、`pi-plugins.conf`；`scripts/lib/common.sh`（宿主与容器共用，`sha256_of` 等）、`scripts/lib/herdr.sh`（herdr server 检测/拉起）。
+- `scripts/` → 容器侧通用脚本，运行时只读挂载到容器 `/opt/pi-box/scripts`：`entrypoint.sh`、`ensure-pi.sh`、`ensure-tools.sh`、`init-user-data.sh`、`sync-pi-plugins.sh`、`post-create.sh`、`zsh-history.zsh`、`zsh-interactive.zsh`；`scripts/lib/common.sh`（宿主与容器共用，`sha256_of` 等）、`scripts/lib/herdr.sh`（herdr server 检测/拉起）。
 - `host/pibox` → 宿主 CLI 薄分发器；逻辑在 `host/lib/`：`common.sh`（公共函数）、`config.sh`（项目配置/前置检查/compose 定位）、`image.sh`（base 镜像构建链）、`container.sh`（exec/工具升级/就绪检查/herdr/进容器）、`scaffold.sh`（程序部分与用户配置脚手架）、`commands.sh`（`init`/`up`/`zsh`/`down`/`update-tools` 实现）。
 - `host/compose/compose.yaml` → 内置的项目容器定义（所有项目共用、随 pi-box 升级；项目自定义写 `.pi-box/compose.extra.yml`）。
 - `host/shell` → 宿主 shell 函数（`pibox` / `zsh` / `pi` / `herdr`，按当前目录找项目）。
 - `templates/project/` → `pibox init` 复制的项目脚手架。
-- `scripts/pi-plugins.conf` → Pi 插件基础清单。
-- `versions.env` → 共享工具卷里 pi / herdr 的目标版本。
+- `templates/shared/` → `pibox init` / `up` 在 `~/.pi-box-shared/` 下缺失时生成的全局模板（`env`、`pi-plugins.conf`）。
+- `versions.env` → 共享工具卷里 pi / herdr 的默认目标版本（可用全局 `~/.pi-box-shared/env` 的 `PI_VERSION` / `HERDR_VERSION` 覆盖；项目级不可改）。
 - `tests/` → 测试套件（见下）。
 
 ## 支持范围
@@ -133,10 +135,10 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 
 - 跑全部：`bash tests/run.sh`；按文件名子串过滤：`bash tests/run.sh cli`。
 - 用例：
-  - `test-cli.sh`：`pibox init` 脚手架、程序部分强制刷新 / 用户配置保留
+  - `test-cli.sh`：`pibox init` 脚手架（含全局 `~/.pi-box-shared/{env,pi-plugins.conf}` 模板）、程序部分强制刷新 / 用户配置保留
   - `test-host-shell.sh`：项目根识别（`.pi-box/setup` / `.pi-box/project.env`）、bash + zsh、`pibox` 函数
   - `test-bootstrap.sh`：`.pi-box/setup` 的定位优先级、自举 clone（本地 git 仓库模拟远端）、只自举不进容器
-  - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 增删语义、`init-user-data` 链接/`--force` 迁移、容器 `~/.zshrc` source 项目级配置
+  - `test-container-scripts.sh`：`sha256_of`、`ensure-tools --check`、`sync-pi-plugins` 全局+项目清单合并与增删语义、`init-user-data` 链接/`--force` 迁移、容器 `~/.zshrc` source 全局 env 与项目级配置
   - `test-host-lifecycle.sh`：假 docker 验证 `up` / `zsh` / `down` / `update-tools` 调用编排与缓存判断（含内置 compose + compose.extra.yml 双 `-f`）
   - `test-auto-stop.sh`：假 docker 验证会话租约、最后一个会话退出停容器、并发会话、herdr 后台 pi 保活与空闲阈值、残留租约清理
   - `test-entrypoint.sh`：入口看护循环（保活 herdr、pi 懒启动不自动开、工具安装失败重试且不退出容器）
@@ -150,6 +152,9 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 - 升级 pi/herdr 后，正在运行的 pi 进程退出重进即可；herdr server 由容器入口看护，退出后会被自动重启。
 - 共享工具卷是所有项目共用的同一份 pi/herdr 版本；某个项目要锁旧版时给它单独挂项目级工具卷。
 - 宿主没有 `~/.gitconfig` 时内置只读挂载会建出一个目录，一般无害，可忽略。
+- **插件清单迁移**：旧版 `scripts/pi-plugins.conf`（工具内置基础清单）已移除——pi-box 不再预置任何插件。
+  原来基础清单里的插件（如 `pi-zh-cn` / `pi-context-view` / `pi-omlx`）请按需写到宿主 `~/.pi-box-shared/pi-plugins.conf`；
+  原来的 `OMLX_BASE_URL`（及其他全局环境变量）写到 `~/.pi-box-shared/env`。两个文件缺失时 `pibox init` / `pibox up` 会自动生成模板。
 - **旧项目的 `.pi-box/compose.yaml` 已废弃**：内置化后 pibox 不再读取它（存在会直接报错提示），请把其中的自定义内容（通常只是挂载）挪到 `.pi-box/compose.extra.yml` 后删除。内置 compose 升级后新增的卷/环境变量会自动生效，无需同步。
 - **从旧版（原名 `agent-base` / `.agent/` 等）迁移**：
   1. 宿主仓库：`git clone https://github.com/qjebbs/pi-box.git ~/.pi-box`（旧的 `~/.agent-base` 可删）；
