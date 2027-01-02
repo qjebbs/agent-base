@@ -72,17 +72,26 @@ if ! command -v jq >/dev/null 2>&1; then
 else
   start_suite "sync-pi-plugins.sh：清单合并与增删"
   start_tmp
+  # 不依赖仓库实际 pi-plugins.conf：用固定夹具（临时目录里的脚本副本 + 自带 base 清单）
+  sync_dir="$tests_tmp/sync"
+  mkdir -p "$sync_dir/scripts"
+  cp "$repo_dir/scripts/sync-pi-plugins.sh" "$sync_dir/scripts/sync-pi-plugins.sh"
+  {
+    printf '# 基础夹具\n'
+    printf 'npm:base-a\n'
+    printf 'npm:base-b\n'
+  } > "$sync_dir/scripts/pi-plugins.conf"
   proj="$tests_tmp/plugin-proj"
   mkdir -p "$proj/.pi-box/docker"
   {
     printf '# 项目自选插件\n'
-    printf 'npm:@juicesharp/rpiv-ask-user-question   # 行尾注释\n'
-    printf 'npm:pi-herdr-agents\n'
-    printf 'npm:pi-zh-cn\n'
+    printf 'npm:proj-x   # 行尾注释\n'
+    printf 'npm:proj-y\n'
+    printf 'npm:base-a\n'
   } > "$proj/.pi-box/docker/pi-plugins.conf"
   agentdir="$tests_tmp/pi-agent"
   mkdir -p "$agentdir" "$tests_tmp/pbin"
-  printf '{"packages":["npm:pi-zh-cn","npm:old-plugin"]}\n' > "$agentdir/settings.json"
+  printf '{"packages":["npm:base-a","npm:old-plugin"]}\n' > "$agentdir/settings.json"
   cat > "$tests_tmp/pbin/pi" <<'EOF'
 #!/usr/bin/env bash
 printf 'pi %s\n' "$*" >> "${FAKE_PI_LOG:?}"
@@ -93,15 +102,14 @@ EOF
   : > "$log"
   env PATH="$tests_tmp/pbin:$PATH" FAKE_PI_LOG="$log" \
     PI_BOX_REPO="$proj" PI_CODING_AGENT_DIR="$agentdir" \
-    bash "$repo_dir/scripts/sync-pi-plugins.sh" >/dev/null 2>&1
+    bash "$sync_dir/scripts/sync-pi-plugins.sh" >/dev/null 2>&1
   assert_eq 0 "$?" "sync-pi-plugins 退出码 0"
-  assert_grep "pi install npm:@jmcombs/pi-omlx" "$log" "安装基础清单缺失项（@jmcombs/pi-omlx）"
-  assert_grep "pi install npm:pi-context-view" "$log" "安装基础清单缺失项（pi-context-view）"
-  assert_grep "pi install npm:@juicesharp/rpiv-ask-user-question" "$log" "安装项目清单项（忽略行尾注释）"
-  assert_grep "pi install npm:pi-herdr-agents" "$log" "安装项目清单项（pi-herdr-agents）"
+  assert_grep "pi install npm:base-b" "$log" "安装基础清单缺失项（base-b）"
+  assert_grep "pi install npm:proj-x" "$log" "安装项目清单项（忽略行尾注释）"
+  assert_grep "pi install npm:proj-y" "$log" "安装项目清单项（proj-y）"
   assert_grep "pi remove npm:old-plugin" "$log" "移除清单外已装插件"
-  assert_not_grep "pi install npm:pi-zh-cn" "$log" "已装且在清单内的不重复安装"
-  assert_not_grep "pi remove npm:pi-zh-cn" "$log" "基础清单项不被误删（项目清单重复项去重）"
+  assert_not_grep "pi install npm:base-a" "$log" "已装且在清单内的不重复安装"
+  assert_not_grep "pi remove npm:base-a" "$log" "基础清单项不被误删（项目清单重复项去重）"
   cleanup_tmp
 fi
 
