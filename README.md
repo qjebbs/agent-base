@@ -69,6 +69,8 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 > `pibox up` / `pibox update-tools` 工作期间临时持有租约，结束后无会话无 pi 也会自动停（下次进入自动重新拉起）。
 > 需要停顿缓冲/常驻：`PI_BOX_IDLE_STOP=<秒>`（默认 0 立即停）给所有场景加统一空闲宽限，
 > `PI_BOX_AUTO_STOP=0` 关闭自动停机（CI 等需长时间常驻时用）；
+> 轮询开销：有会话租约时只扫本地租约文件（纯 bash 内建，无 docker 调用，基本不占 CPU）；
+> 无租约时才按间隔调 docker 查 herdr pi（默认 2s）。容器停掉后 reaper 自动退出，不耗后台资源。
 > 轮询间隔可调：`PI_BOX_LEASE_POLL`（默认 0.5s）、`PI_BOX_PI_POLL`（整数秒，默认 2）。
 
 宿主 shell 函数（`source ~/.pi-box/host/shell` 后可用）：

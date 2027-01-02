@@ -115,30 +115,32 @@ cmd_reap() {
   local lease_poll="${PI_BOX_LEASE_POLL:-0.5}"
   local pi_poll="${PI_BOX_PI_POLL:-2}"
   local idle="${PI_BOX_IDLE_STOP:-0}"
-  local idle_since="" last_pi_check="" pi_active=0 live now elapsed
+  local idle_since="" last_check="" pi_active=0 live now elapsed
 
   load_project_config
   require_docker
   resolve_compose
   init_docker_exec
-  PI_BOX_REAPER_PIDFILE="$(session_run_dir)/reaper.pid"
+  session_paths
+  PI_BOX_REAPER_PIDFILE="$SESSION_RUN_DIR/reaper.pid"
   trap 'reaper_cleanup_pidfile' EXIT
 
   while true; do
-    container_running || return 0
-    session_lock
+    # 热路径：只扫本地租约文件（纯 bash 内建，不调 docker、不 fork 子 shell）
     session_prune
-    live="$(session_live_count)"
-    session_unlock
+    session_live_count
+    live="$SESSION_LIVE_COUNT"
     if [ "$live" -gt 0 ]; then
       idle_since=""
       sleep "$lease_poll"
       continue
     fi
-    now="$(date +%s)"
-    if [ -z "$last_pi_check" ] || [ $((now - last_pi_check)) -ge "$pi_poll" ] 2>/dev/null; then
+    # 无租约：docker 检查节流到每 PI_BOX_PI_POLL 秒一次（容器状态 + herdr 后台 pi）
+    now=$SECONDS
+    if [ -z "$last_check" ] || [ $((now - last_check)) -ge "$pi_poll" ] 2>/dev/null; then
+      container_running || return 0
       if container_has_pi_agent; then pi_active=1; else pi_active=0; fi
-      last_pi_check="$now"
+      last_check="$now"
     fi
     if [ "$pi_active" -eq 1 ]; then
       idle_since=""
@@ -154,7 +156,8 @@ cmd_reap() {
   # 停容器前在锁里再确认（防新会话刚登记就被停）
   session_lock
   session_prune
-  live="$(session_live_count)"
+  session_live_count
+  live="$SESSION_LIVE_COUNT"
   if [ "$live" -eq 0 ] && container_running && ! container_has_pi_agent; then
     "${COMPOSE[@]}" stop || true
   fi
