@@ -24,6 +24,13 @@ load_project_config() {
   export OMLX_BASE_URL="${OMLX_BASE_URL:-}"
   export TZ="${TZ:-}"
   export PI_BOX_PROJECT_DIR="$project_dir"
+  # 自动停机/轮询调优变量：在 .pi-box/project.env 里写也能生效
+  # （reaper 是 nohup 子进程，靠环境变量继承，必须 export）
+  [ -z "${PI_BOX_AUTO_STOP+x}" ] || export PI_BOX_AUTO_STOP
+  [ -z "${PI_BOX_IDLE_STOP+x}" ] || export PI_BOX_IDLE_STOP
+  [ -z "${PI_BOX_LEASE_POLL+x}" ] || export PI_BOX_LEASE_POLL
+  [ -z "${PI_BOX_PI_POLL+x}" ] || export PI_BOX_PI_POLL
+  [ -z "${PI_BOX_RUN_DIR+x}" ] || export PI_BOX_RUN_DIR
   # compose 定义指纹（image.sh 的 project_compose_rev），注入内置 compose 的 container label
   export PI_BOX_COMPOSE_REV="$(project_compose_rev 2>/dev/null || true)"
 }

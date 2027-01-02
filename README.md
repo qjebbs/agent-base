@@ -72,6 +72,8 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 > 轮询开销：有会话租约时只扫本地租约文件（纯 bash 内建，无 docker 调用，基本不占 CPU）；
 > 无租约时才按间隔调 docker 查 herdr pi（默认 2s）。容器停掉后 reaper 自动退出，不耗后台资源。
 > 轮询间隔可调：`PI_BOX_LEASE_POLL`（默认 0.5s）、`PI_BOX_PI_POLL`（整数秒，默认 2）。
+> 配置位置：项目级写在 `.pi-box/project.env`（推荐，`load_project_config` 会 export 给 reaper，例：`PI_BOX_PI_POLL=5`）、
+> 全局写在宿主 `~/.zshrc`/`~/.bashrc` 里 `export`，或单次命令前缀 `PI_BOX_AUTO_STOP=0 pibox zsh`。
 
 宿主 shell 函数（`source ~/.pi-box/host/shell` 后可用）：
 

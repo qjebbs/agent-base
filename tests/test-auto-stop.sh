@@ -181,4 +181,11 @@ else
 fi
 wait_reaper_gone
 
+# ---- 9) .pi-box/project.env 里的自动停机变量会 export 给 CLI/reaper ----
+printf '\nPI_BOX_AUTO_STOP=0\n' >> "$proj/.pi-box/project.env"
+: > "$log"
+run_zsh -- echo hi
+sleep 0.6
+assert_not_grep "$stop_needle" "$log" "project.env 里的 PI_BOX_AUTO_STOP=0 生效（不自动停）"
+
 finish
