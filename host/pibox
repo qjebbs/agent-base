@@ -42,5 +42,5 @@ case "$cmd" in
   down)         cmd_down ;;
   update-tools) cmd_update_tools ;;
   ""|-h|--help) usage; exit 0 ;;
-  *)            die "未知子命令：$cmd（pibox --help 看用法）" ;;
+  *)            die "未知子命令：${cmd}（pibox --help 看用法）" ;;
 esac

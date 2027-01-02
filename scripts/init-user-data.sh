@@ -36,7 +36,7 @@ failed=0
 apply_mode() {
   local path="$1" mode="$2"
   [ -n "$mode" ] || return 0
-  chmod "$mode" "$path" 2>/dev/null || echo "WARNING: 无法收紧 $path 为 $mode。" >&2
+  chmod "$mode" "$path" 2>/dev/null || echo "WARNING: 无法收紧 $path 为 ${mode}。" >&2
   return 0
 }
 
@@ -52,7 +52,7 @@ ensure_symlink() {
   if [[ -L "$link" ]]; then
     cur="$(readlink "$link")"
     if [[ "$cur" != "$target" ]]; then
-      echo "WARNING: $link 指向 $cur（非 $target），保持不动。" >&2
+      echo "WARNING: $link 指向 ${cur}（非 ${target}），保持不动。" >&2
       return 1
     fi
     if [[ "$kind" == "file" && ! -e "$target" ]]; then
@@ -93,7 +93,7 @@ ensure_symlink() {
   fi
   if [[ "$kind" == "file" ]]; then
     touch "$target" 2>/dev/null || {
-      echo "WARNING: 无法创建 $target（目录不可写？）；跳过链接。" >&2
+      echo "WARNING: 无法创建 ${target}（目录不可写？）；跳过链接。" >&2
       return 1
     }
   fi
@@ -148,7 +148,7 @@ else
     # 首次：项目卷里的真实文件迁入共享
     if [[ -f "$local_f" && ! -L "$local_f" && ! -s "$shared_f" ]]; then
       if ! mv "$local_f" "$shared_f" 2>/dev/null; then
-        echo "WARNING: 无法把 $local_f 迁入共享目录 $shared_f。" >&2
+        echo "WARNING: 无法把 $local_f 迁入共享目录 ${shared_f}。" >&2
         failed=1
         continue
       fi
@@ -156,8 +156,8 @@ else
     # 共享缺文件时给安全空模板（vision.json 不预建；pi 写入会创建目标）
     if [[ ! -e "$shared_f" ]]; then
       case "$f" in
-        auth.json) printf '{}\n' > "$shared_f" 2>/dev/null || { echo "WARNING: 无法创建 $shared_f。" >&2; failed=1; } ;;
-        models.json) printf '{"providers":{}}\n' > "$shared_f" 2>/dev/null || { echo "WARNING: 无法创建 $shared_f。" >&2; failed=1; } ;;
+        auth.json) printf '{}\n' > "$shared_f" 2>/dev/null || { echo "WARNING: 无法创建 ${shared_f}。" >&2; failed=1; } ;;
+        models.json) printf '{"providers":{}}\n' > "$shared_f" 2>/dev/null || { echo "WARNING: 无法创建 ${shared_f}。" >&2; failed=1; } ;;
         vision.json) ;;
       esac
     fi
@@ -175,7 +175,7 @@ else
     if [[ -L "$local_f" ]]; then
       link="$(readlink "$local_f")"
       if [[ "$link" != "$shared_f" ]]; then
-        echo "WARNING: $local_f 指向 $link（非 $shared_f），保持不动。" >&2
+        echo "WARNING: $local_f 指向 ${link}（非 ${shared_f}），保持不动。" >&2
         failed=1
       fi
     elif [[ ! -e "$local_f" ]]; then
@@ -234,7 +234,7 @@ else
           if printf '%s\n' "$extracted" > "$shared_settings" 2>/dev/null; then
             :
           else
-            echo "WARNING: 无法写入 $shared_settings。" >&2
+            echo "WARNING: 无法写入 ${shared_settings}。" >&2
             failed=1
           fi
         fi
@@ -258,7 +258,7 @@ else
             failed=1
           fi
         else
-          echo "WARNING: $settings_file 不是有效 JSON，跳过合并 $shared_settings。" >&2
+          echo "WARNING: $settings_file 不是有效 JSON，跳过合并 ${shared_settings}。" >&2
           failed=1
         fi
       fi
@@ -274,7 +274,7 @@ else
           :
         else
           rm -f "$tmp"
-          echo "WARNING: 无法更新 $trust_file。" >&2
+          echo "WARNING: 无法更新 ${trust_file}。" >&2
           failed=1
         fi
       else
@@ -297,7 +297,7 @@ elif { [[ ! -e "$zshrc_file" ]] || managed "$zshrc_file"; } && \
      {
        echo "# $marker —— 由 /opt/pi-box/scripts/init-user-data.sh 生成，勿手改（重跑会覆盖）。"
        echo "# 容器全局 zsh 配置：history + 交互（提示符/别名/插件）+ 可选项目级配置。"
-       echo "# 单一事实源：$history_config 与 $interactive_config。"
+       echo "# 单一事实源：$history_config 与 ${interactive_config}。"
        echo "source \"$history_config\""
        echo "[[ -r \"$interactive_config\" ]] && source \"$interactive_config\""
        echo '# 项目级容器 zsh 配置（存在才 source）：<项目>/.pi-box/zshrc 与 <项目>/.pi-box/completions.zsh'

@@ -31,7 +31,7 @@ load_project_config() {
 require_docker() {
   command -v docker >/dev/null 2>&1 || die "未找到 docker。请先安装并启动 Docker Desktop。"
   docker info >/dev/null 2>&1 || die "docker 守护进程未运行。请启动 Docker Desktop 后重试。"
-  [ -f "$COMPOSE_FILE" ] || die "未找到内置 compose：$COMPOSE_FILE（pi-box 仓库不完整）。"
+  [ -f "$COMPOSE_FILE" ] || die "未找到内置 compose：${COMPOSE_FILE}（pi-box 仓库不完整）。"
   if [ -f "$project_dir/.pi-box/docker/compose.yaml" ]; then
     die "$project_dir/.pi-box/docker/compose.yaml 已废弃（内置化后不再读取，避免覆盖内置定义）；" \
         "请把项目自定义内容（通常只是一两个挂载）迁到 .pi-box/docker/compose.extra.yml，然后删除 compose.yaml。"

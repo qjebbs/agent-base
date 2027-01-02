@@ -23,7 +23,7 @@
 if [[ -e "$HISTFILE" && ( ! -f "$HISTFILE" || ! -w "$HISTFILE" ) ]]; then
     _pibox_hist_bad="$HISTFILE"
     HISTFILE="$HOME/.zsh_history.local"
-    print -u2 "WARNING: history 文件 $_pibox_hist_bad 不是可写普通文件，回退本地 $HISTFILE（该回退文件同样不持久，请检查卷挂载/符号链接）"
+    print -u2 "WARNING: history 文件 $_pibox_hist_bad 不是可写普通文件，回退本地 ${HISTFILE}（该回退文件同样不持久，请检查卷挂载/符号链接）"
     unset _pibox_hist_bad
 fi
 

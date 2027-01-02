@@ -51,7 +51,7 @@ if [[ -f "$settings_file" ]]; then
             [[ -n "$pkg" ]] && installed+=("$pkg")
         done < <(jq -r '.packages? // [] | .[] | select(type == "string")' "$settings_file")
     else
-        echo "WARNING: 无法解析 $settings_file；按未装任何插件处理" >&2
+        echo "WARNING: 无法解析 ${settings_file}；按未装任何插件处理" >&2
     fi
 fi
 
@@ -88,7 +88,7 @@ for src in ${to_install[@]+"${to_install[@]}"}; do
     if pi install "$src" >/dev/null 2>&1; then
         :
     else
-        echo "WARNING: 安装失败: $src（可手动重跑: pi install $src）" >&2
+        echo "WARNING: 安装失败: ${src}（可手动重跑: pi install ${src}）" >&2
         failed=1
     fi
 done
@@ -96,7 +96,7 @@ for src in ${to_remove[@]+"${to_remove[@]}"}; do
     if pi remove "$src" >/dev/null 2>&1; then
         :
     else
-        echo "WARNING: 移除失败: $src（可手动重跑: pi remove $src）" >&2
+        echo "WARNING: 移除失败: ${src}（可手动重跑: pi remove ${src}）" >&2
         failed=1
     fi
 done

@@ -15,7 +15,9 @@ start_suite() {
 
 # 建立本测试的临时沙箱目录，路径写入全局 $tests_tmp
 start_tmp() {
-  tests_tmp="$(mktemp -d "${TMPDIR:-/tmp}/pi-box-test.XXXXXX")"
+  # macOS 的 TMPDIR 以 / 结尾，去掉末尾斜杠避免拼出 // 双斜杠路径
+  local base="${TMPDIR:-/tmp}"
+  tests_tmp="$(mktemp -d "${base%/}/pi-box-test.XXXXXX")"
 }
 
 cleanup_tmp() {

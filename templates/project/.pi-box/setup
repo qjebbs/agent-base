@@ -43,18 +43,18 @@ if [ -z "$base" ]; then
   dest="${base_env:-$HOME/.pi-box}"
   url="$(pibox_url "$project")"
   if [ -z "$url" ]; then
-    echo "错误：找不到 pi-box（$dest）。请在 .pi-box/docker/project.env 里写 PI_BOX_URL（跑 .pi-box/setup 会自动克隆），" >&2
+    echo "错误：找不到 pi-box（${dest}）。请在 .pi-box/docker/project.env 里写 PI_BOX_URL（跑 .pi-box/setup 会自动克隆），" >&2
     echo "      或在其中写 PI_BOX_HOME 指向已有仓库。" >&2
     exit 1
   fi
   if ! command -v git >/dev/null 2>&1; then
-    echo "错误：需要 git 才能自举 pi-box（$url）。" >&2
+    echo "错误：需要 git 才能自举 pi-box（${url}）。" >&2
     exit 1
   fi
   echo "pibox: 未找到 pi-box，正在克隆 $url → $dest …" >&2
   mkdir -p "$(dirname "$dest")"
   if ! git clone "$url" "$dest" >/dev/null 2>&1 || ! pibox_ok "$dest"; then
-    echo "错误：克隆 pi-box 失败（$url → $dest）；检查仓库地址与网络。" >&2
+    echo "错误：克隆 pi-box 失败（$url → ${dest}）；检查仓库地址与网络。" >&2
     exit 1
   fi
   base="$dest"

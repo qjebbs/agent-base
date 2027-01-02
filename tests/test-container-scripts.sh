@@ -117,11 +117,25 @@ run_iud() { # <home> [--force]
   shift
   env HOME="$h" PI_BOX_REPO="$tests_tmp/repo" bash "$repo_dir/scripts/init-user-data.sh" ${1+"$@"}
 }
+# 运行并校验退出码：不符时把脚本 stderr 打印出来（否则会被重定向吞掉，难定位平台差异）
+run_iud_check() { # <期望退出码> <名称> <home> [参数...]
+  local want="$1" name="$2" home="$3" errf rc
+  shift 3
+  errf="$tests_tmp/iud-err.$$"
+  run_iud "$home" "$@" >/dev/null 2>"$errf"
+  rc=$?
+  if [ "$rc" = "$want" ]; then
+    pass "$name"
+  else
+    fail "$name" "期望 [$want]，实际 [$rc]"
+    [ -s "$errf" ] && sed 's/^/       init-user-data: /' "$errf"
+  fi
+  rm -f "$errf"
+}
 
 h="$tests_tmp/h1"
 make_iud_home "$h"
-run_iud "$h" >/dev/null 2>&1
-assert_eq 0 "$?" "首次运行退出码 0"
+run_iud_check 0 "首次运行退出码 0" "$h"
 assert_file "$h/.pi-box-data/pi-agent/trust.json" "初始化写入 trust.json"
 assert_grep "$tests_tmp/repo" "$h/.pi-box-data/pi-agent/trust.json" "trust.json 信任容器内工作区"
 [ -L "$h/.pi/agent" ] && pass ".pi/agent 是指向卷的符号链接" || fail ".pi/agent 是指向卷的符号链接" "$(ls -ld "$h/.pi" 2>&1)"
