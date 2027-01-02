@@ -61,12 +61,15 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 
 `pibox zsh` 不接受 `--build`/`--init` 旗标——要重建或重跑初始化请显式 `pibox up --build && pibox zsh`。
 
-> **按需运行 / 自动停机**：`pibox zsh`（含宿主 `zsh`/`pi`/`herdr`）进入容器期间会登记会话租约；
-> 没有宿主会话、herdr 里也没有运行中的 pi 时立即 `compose stop` 停容器（容器 `restart: "no"`，不会自己爬起来）。
-> 如果 herdr 里还有后台 pi 在跑，则保持容器运行，等这些 pi 全部退出后立即停。
-> `pibox up` / `pibox update-tools` 不登记会话，完成后无会话无 pi 也会立即停（下次进入自动重新拉起）。
-> 需要停顿缓冲/常驻：`PI_BOX_IDLE_STOP=<秒>`（默认 0 立即停）给未主动退出的场景加空闲宽限，
-> `PI_BOX_AUTO_STOP=0` 关闭自动停机（CI 等需长时间常驻时用）。
+> **按需运行 / 自动停机**：容器在跑时必有一个配套的宿主 reaper（`pibox __reap`，每项目至多一个），
+> 停机判断只由它做：`pibox zsh`（含宿主 `zsh`/`pi`/`herdr`）进入容器期间会登记会话租约；
+> 没有宿主会话、herdr 里也没有运行中的 pi 时 `compose stop` 停容器（容器 `restart: "no"`，不会自己爬起来；
+> 租约本地轮询默认 0.5s，herdr pi 检查默认 2s，所以体感上就是退出即停）。
+> 如果 herdr 里还有后台 pi 在跑，则保持容器运行，等这些 pi 全部退出后再停。
+> `pibox up` / `pibox update-tools` 工作期间临时持有租约，结束后无会话无 pi 也会自动停（下次进入自动重新拉起）。
+> 需要停顿缓冲/常驻：`PI_BOX_IDLE_STOP=<秒>`（默认 0 立即停）给所有场景加统一空闲宽限，
+> `PI_BOX_AUTO_STOP=0` 关闭自动停机（CI 等需长时间常驻时用）；
+> 轮询间隔可调：`PI_BOX_LEASE_POLL`（默认 0.5s）、`PI_BOX_PI_POLL`（整数秒，默认 2）。
 
 宿主 shell 函数（`source ~/.pi-box/host/shell` 后可用）：
 
@@ -137,7 +140,7 @@ pibox update-tools                     按 versions.env 更新共享工具卷里
 
 ## 注意事项
 
-- **生命周期**：容器按需运行——`pibox zsh`/`pi`/`herdr` 在容器没跑时自动 `compose up -d`；容器主进程是 `scripts/entrypoint.sh` 的看护循环（只保活 herdr server 与共享工具，收到 SIGTERM 尽快退出）。宿主侧按会话租约自动停机：没有宿主会话、herdr 里也没有运行中的 pi（后台 agent）时立即 `compose stop`（默认无等待；可用 `PI_BOX_IDLE_STOP=<秒>` 给非主动退出场景加空闲宽限）；`pibox up` / `pibox update-tools` 不登记租约，完成后无会话无 pi 也会立即停（CI 等需常驻设 `PI_BOX_AUTO_STOP=0`）。**pi 懒启动**：容器启动不开 pi，按需时再起——宿主 `herdr` 命令 attach 前会自动 `ensure-pi`（保证 pane 里有 pi），`pi` 命令直接开 pi。
+- **生命周期**：容器按需运行——`pibox zsh`/`pi`/`herdr` 在容器没跑时自动 `compose up -d`；容器主进程是 `scripts/entrypoint.sh` 的看护循环（只保活 herdr server 与共享工具，收到 SIGTERM 尽快退出）。宿主侧不变量：容器在跑 ⇒ 有配套 reaper（`pibox __reap`），所有停机判断都在它里面：没有宿主会话、herdr 里也没有运行中的 pi（后台 agent）时 `compose stop`（默认空闲 `PI_BOX_IDLE_STOP=0` 即停；轮询：租约 0.5s / herdr pi 2s）；`pibox up` / `pibox update-tools` 工作期间临时持有租约，结束后同样由 reaper 收尾（CI 等需常驻设 `PI_BOX_AUTO_STOP=0`）。**pi 懒启动**：容器启动不开 pi，按需时再起——宿主 `herdr` 命令 attach 前会自动 `ensure-pi`（保证 pane 里有 pi），`pi` 命令直接开 pi。
 - **自动停机的代价**：停止容器会杀掉容器内所有后台进程（dev server、数据库等），herdr server 与 pane 布局/滚动回显也会丢（pi 会话数据在项目卷里，重新进入后可 resume），下次进入需要重新拉容器（几秒）。要保留后台任务或需要常驻，设 `PI_BOX_AUTO_STOP=0` 或调大 `PI_BOX_IDLE_STOP`。
 - 项目 Dockerfile 保持 `FROM ${BASE_IMAGE}`、继承 `USER pi`；覆盖入口或用户会破坏容器入口常驻的 herdr。
 - 升级 pi/herdr 后，正在运行的 pi 进程退出重进即可；herdr server 由容器入口看护，退出后会被自动重启。

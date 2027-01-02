@@ -39,7 +39,7 @@ run_zsh() { # <extra env...> -- <zsh 参数...>
     PI_BOX_RUN_DIR="$run_dir" FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true \
     FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
     FAKE_TOOLS_CHECK=0 FAKE_READY=0 FAKE_PI_AGENT_FILE="$pi_file" \
-    PI_BOX_REAP_INTERVAL=0.2 \
+    PI_BOX_LEASE_POLL=0.1 PI_BOX_PI_POLL=1 \
     ${extra[@]+"${extra[@]}"} \
     bash "$cli" zsh "$@" >/dev/null 2>&1
 }
@@ -49,7 +49,7 @@ run_up() {
     PI_BOX_RUN_DIR="$run_dir" FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true \
     FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
     FAKE_TOOLS_CHECK=0 FAKE_READY=0 FAKE_PI_AGENT_FILE="$pi_file" \
-    PI_BOX_REAP_INTERVAL=0.2 \
+    PI_BOX_LEASE_POLL=0.1 PI_BOX_PI_POLL=1 \
     bash "$cli" up "$@" >/dev/null 2>&1
 }
 
@@ -141,7 +141,7 @@ env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   PI_BOX_RUN_DIR="$run_dir" FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true \
   FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 FAKE_PI_AGENT_FILE="$pi_file" \
-  PI_BOX_REAP_INTERVAL=0.2 PI_BOX_IDLE_STOP=2 \
+  PI_BOX_LEASE_POLL=0.1 PI_BOX_PI_POLL=1 PI_BOX_IDLE_STOP=2 \
   bash "$cli" up >/dev/null 2>&1
 assert_eq 0 "$?" "up 退出码 0"
 sleep 0.4
@@ -153,20 +153,15 @@ else
 fi
 wait_reaper_gone
 
-# ---- 7) up 的宽限期间有会话：会话退出后立即停（不用再等完整空闲阈值）----
+# ---- 7) PI_BOX_IDLE_STOP>0：语义统一——会话退出也等空闲阈值再停 ----
 : > "$log"
-env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
-  PI_BOX_RUN_DIR="$run_dir" FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true \
-  FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
-  FAKE_TOOLS_CHECK=0 FAKE_READY=0 FAKE_PI_AGENT_FILE="$pi_file" \
-  PI_BOX_REAP_INTERVAL=0.2 PI_BOX_IDLE_STOP=10 \
-  bash "$cli" up >/dev/null 2>&1
-assert_eq 0 "$?" "up（空闲 10s）退出码 0"
-run_zsh -- echo hi
-if wait_grep "$stop_needle" "$log" 30; then
-  pass "up 宽限期间来过会话：会话退出后立即停（不继续等 10s）"
+run_zsh PI_BOX_IDLE_STOP=2 -- echo hi
+sleep 0.5
+assert_not_grep "$stop_needle" "$log" "PI_BOX_IDLE_STOP=2：会话退出后先等空闲阈值"
+if wait_grep "$stop_needle" "$log" 40; then
+  pass "PI_BOX_IDLE_STOP=2：会话退出后空闲阈值到自动停"
 else
-  fail "up 宽限期间来过会话：会话退出后立即停（不继续等 10s）" "$(cat "$log" 2>/dev/null)"
+  fail "PI_BOX_IDLE_STOP=2：会话退出后空闲阈值到自动停" "$(cat "$log" 2>/dev/null)"
 fi
 wait_reaper_gone
 
@@ -176,7 +171,7 @@ env PATH="$tests_tmp/bin:$PATH" HOME="$home" PI_BOX_PROJECT_DIR="$proj" \
   PI_BOX_RUN_DIR="$run_dir" FAKE_DOCKER_LOG="$log" FAKE_RUNNING=true \
   FAKE_BASE_REV_LABEL="$want_rev" FAKE_COMPOSE_REV_LABEL="$want_crev" \
   FAKE_TOOLS_CHECK=0 FAKE_READY=0 FAKE_PI_AGENT_FILE="$pi_file" \
-  PI_BOX_REAP_INTERVAL=0.2 \
+  PI_BOX_LEASE_POLL=0.1 PI_BOX_PI_POLL=1 \
   bash "$cli" up >/dev/null 2>&1
 assert_eq 0 "$?" "up（默认空闲 0）退出码 0"
 if wait_grep "$stop_needle" "$log" 30; then

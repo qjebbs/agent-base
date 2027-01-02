@@ -40,7 +40,7 @@ case "$cmd" in
   init)         cmd_init "${1:-$PWD}" ;;
   up)           cmd_up ${1+"$@"} ;;
   zsh)          cmd_zsh ${1+"$@"} ;;
-  __reap)       cmd_reap ${1+"$@"} ;;
+  __reap)       cmd_reap ;;
   down)         cmd_down ;;
   update-tools) cmd_update_tools ;;
   ""|-h|--help) usage; exit 0 ;;

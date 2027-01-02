@@ -27,9 +27,12 @@ cmd_update_tools() {
   init_docker_exec
   ensure_base_image
   ensure_shared_config
+  # 工作期间临时持有会话租约，避免已有 reaper 把容器停掉
+  session_begin
   container_running || "${COMPOSE[@]}" up -d
+  reaper_ensure
   "${DOCKER_EXEC[@]}" "$CONTAINER" bash /opt/pi-box/scripts/ensure-tools.sh
-  session_arm_reaper grace
+  session_end
 }
 
 # 解析 up / zsh 共用旗标：结果写入 FORCE_BUILD / FORCE_INIT，剩余参数存入 REMAIN 数组
@@ -86,37 +89,41 @@ ensure_stack() {
   ensure_tools_in_container
   ensure_initialized "$FORCE_INIT"
   wait_herdr_ready
+  # 容器已就绪：确保配套 reaper 存在（不变量：容器在跑 → 有 reaper；
+  # 持有租约的 zsh 会话期间 reaper 不会停容器；up 结束释放临时租约后由 reaper 收尾）
+  reaper_ensure
 }
 
 # up [--build|--rebuild] [--init]：只确保容器就绪（镜像/容器/初始化/工具），不进入容器；给脚本/CI 用。
-# 不登记会话租约；之后没有会话也没有 pi 时立即自动停容器（也可用 PI_BOX_IDLE_STOP 加空闲宽限）。
-# 环境变量：PI_BOX_IDLE_STOP（默认 0 秒 = 立即停；>0 则无人使用/后台 pi 退出后等这么久）、
-#           PI_BOX_REAP_INTERVAL（默认 10 秒）、PI_BOX_AUTO_STOP=0 关闭自动停机。
+# 工作期间临时持有会话租约；结束后由常驻 reaper 按「无租约 + 无 pi + 空闲 PI_BOX_IDLE_STOP」自动停。
 cmd_up() {
   parse_stack_flags ${1+"$@"}
+  load_project_config
+  session_begin
   ensure_stack
-  session_arm_reaper grace
+  session_end
 }
 
-# __reap [grace]：后台停机看护（由会话退出 / pibox up 用 nohup 拉起）。
-# 规则：
-#   - 有新会话租约（live > 0）：保持容器，空闲计时清零；
-#   - herdr 里还有 pi agent 在跑：保持容器（后台 pi 继续干活），空闲计时清零；
-#   - 无会话、无 pi → 停容器（默认立即；设了 PI_BOX_IDLE_STOP>0 时，最后活动是
-#     pibox up / 后台 pi 退出则等空闲秒数，宿主会话退出仍立即）。
-# 环境变量：PI_BOX_IDLE_STOP（默认 0 秒）、PI_BOX_REAP_INTERVAL（默认 10 秒）。
+# __reap：常驻停机看护（与运行中的容器配套，每项目至多一个）。
+# 唯一停机判断入口：
+#   - 有会话租约（live > 0）：保持，空闲计时清零（本地文件检查，便宜）
+#   - 无租约：节流检查 herdr 里是否还有 pi agent（默认每 PI_BOX_PI_POLL 秒一次）
+#   - 都没有：空闲达到 PI_BOX_IDLE_STOP（默认 0）后 compose stop，然后退出。
+# 环境变量：PI_BOX_LEASE_POLL（租约轮询，默认 0.5s）、PI_BOX_PI_POLL（pi 检查间隔，默认 2s）、
+#           PI_BOX_IDLE_STOP（空闲阈值，默认 0s）。
 cmd_reap() {
-  local grace=0
-  [ "${1:-}" = "grace" ] && grace=1
+  local lease_poll="${PI_BOX_LEASE_POLL:-0.5}"
+  local pi_poll="${PI_BOX_PI_POLL:-2}"
+  local idle="${PI_BOX_IDLE_STOP:-0}"
+  local idle_since="" last_pi_check="" pi_active=0 live now elapsed
+
   load_project_config
   require_docker
   resolve_compose
   init_docker_exec
-  local interval="${PI_BOX_REAP_INTERVAL:-10}"
-  local idle="${PI_BOX_IDLE_STOP:-0}"
-  local seen_pi=0 prev_session=0 idle_since="" live now elapsed
+  PI_BOX_REAPER_PIDFILE="$(session_run_dir)/reaper.pid"
+  trap 'reaper_cleanup_pidfile' EXIT
 
-  container_has_pi_agent && seen_pi=1
   while true; do
     container_running || return 0
     session_lock
@@ -124,26 +131,24 @@ cmd_reap() {
     live="$(session_live_count)"
     session_unlock
     if [ "$live" -gt 0 ]; then
-      prev_session=1
       idle_since=""
-      sleep "$interval"
+      sleep "$lease_poll"
       continue
-    fi
-    if container_has_pi_agent; then
-      seen_pi=1
-      prev_session=0
-      idle_since=""
-      sleep "$interval"
-      continue
-    fi
-    if [ "$prev_session" -eq 1 ] || { [ "$seen_pi" -eq 0 ] && [ "$grace" -eq 0 ]; }; then
-      break
     fi
     now="$(date +%s)"
+    if [ -z "$last_pi_check" ] || [ $((now - last_pi_check)) -ge "$pi_poll" ] 2>/dev/null; then
+      if container_has_pi_agent; then pi_active=1; else pi_active=0; fi
+      last_pi_check="$now"
+    fi
+    if [ "$pi_active" -eq 1 ]; then
+      idle_since=""
+      sleep "$lease_poll"
+      continue
+    fi
     [ -n "$idle_since" ] || idle_since="$now"
     elapsed=$((now - idle_since))
     [ "$elapsed" -ge "$idle" ] && break
-    sleep "$interval"
+    sleep "$lease_poll"
   done
 
   # 停容器前在锁里再确认（防新会话刚登记就被停）
@@ -154,7 +159,6 @@ cmd_reap() {
     "${COMPOSE[@]}" stop || true
   fi
   session_unlock
-  rm -f "$(session_run_dir)/reaper.pid" 2>/dev/null || true
 }
 
 # zsh [命令...]：确保就绪后进容器；默认交互 zsh，给命令则 zsh -lc。
