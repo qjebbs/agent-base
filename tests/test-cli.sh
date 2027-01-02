@@ -76,4 +76,39 @@ assert_not_grep "# corrupted" "$proj/.pi-box/setup" "程序文件 .pi-box/setup 
 # ---- 4) init 不创建 compose.yaml（内置 compose 由 pi-box 提供）----
 assert_file "$repo_dir/host/compose/compose.yaml" "内置 host/compose/compose.yaml 存在"
 
+# ---- 5) 旧 project.env：init/up/zsh 会把模板新增可选项（注释）补进已有文件并提示 ----
+# 模拟旧版本生成的文件（没有新增的自动停机/轮询可选注释，但已有一个用户自学值）
+env_dst="$proj/.pi-box/project.env"
+grep -Ev 'PI_BOX_(AUTO_STOP|IDLE_STOP|LEASE_POLL|PI_POLL|RUN_DIR)=|新增可选项' "$env_dst" > "$tests_tmp/env.old" || true
+printf 'PI_BOX_PI_POLL=5\n' >> "$tests_tmp/env.old"
+mv "$tests_tmp/env.old" "$env_dst"
+err="$(bash "$agent" init "$proj" 2>&1 >/dev/null)"
+printf '%s\n' "$err" > "$tests_tmp/env-notice.txt"
+assert_grep "已追加新增可选项注释" "$tests_tmp/env-notice.txt" "旧 project.env 收到新增可选项提示"
+assert_grep "# PI_BOX_AUTO_STOP=0" "$env_dst" "模板新增可选项以注释追加到旧 project.env"
+assert_grep "PI_BOX_PI_POLL=5" "$env_dst" "用户已有配置值保留"
+assert_count 1 "PI_BOX_PI_POLL" "$env_dst" "用户已配置的 key 不重复追加注释"
+bash "$agent" init "$proj" >/dev/null 2>&1
+assert_count 1 "PI_BOX_AUTO_STOP" "$env_dst" "重复 init 不重复追加"
+
+# ---- 5b) 旧 project.env 结尾无换行：追加注释不能粘在最后一行后面 ----
+# 再次模拟旧文件，且故意去掉结尾换行
+grep -Ev 'PI_BOX_(AUTO_STOP|IDLE_STOP|LEASE_POLL|PI_POLL|RUN_DIR)=|新增可选项' "$env_dst" > "$tests_tmp/env.old" || true
+printf '%s' 'PI_BOX_PI_POLL=5' >> "$tests_tmp/env.old"
+[ -n "$(tail -c 1 "$tests_tmp/env.old")" ]
+mv "$tests_tmp/env.old" "$env_dst"
+bash "$agent" init "$proj" >/dev/null 2>&1
+if grep -qxF 'PI_BOX_PI_POLL=5' "$env_dst"; then
+  pass "无结尾换行时最后一行保持独立"
+else
+  fail "无结尾换行时最后一行保持独立" "$(grep -n 'PI_BOX_PI_POLL' "$env_dst" 2>/dev/null)"
+fi
+if grep -q '^# ---- pi-box 新增可选项' "$env_dst"; then
+  pass "无结尾换行时标题行独立成行"
+else
+  fail "无结尾换行时标题行独立成行" "$(tail -n 3 "$env_dst" 2>/dev/null)"
+fi
+assert_not_grep "5# CONTAINER" "$env_dst" "追加注释未粘贴到最后一行"
+assert_count 1 "PI_BOX_AUTO_STOP" "$env_dst" "无结尾换行时也只追加一次"
+
 finish
